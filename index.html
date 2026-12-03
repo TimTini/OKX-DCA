@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OKX DCA Toolkit</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./field-console.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="fc">
+  <div class="app-shell">
+    <header class="top-bar fc-header">
+      <div class="brand-group">
+        <div class="okx-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1 id="appTitle">Kiểm tra DCA</h1>
+          <p id="appSubtitle">Chọn cặp OKX, nhập thông số DCA rồi kiểm tra lại trên dữ liệu lịch sử.</p>
+        </div>
+      </div>
+      <nav class="tool-nav fc-nav" aria-label="Chọn công cụ">
+        <a class="tool-nav-link active" data-page-link="dca" href="#dca" aria-current="page">DCA</a>
+        <a class="tool-nav-link" data-page-link="grid-margin" href="#grid-margin">Biên lưới</a>
+        <a class="tool-nav-link" data-page-link="volatility" href="#volatility">Quét biến động</a>
+      </nav>
+    </header>
+
+    <div class="tool-disclaimer" role="region" aria-label="Cảnh báo sử dụng công cụ">
+      <span class="tool-disclaimer-icon" aria-hidden="true">△</span>
+      <div class="tool-disclaimer-text">
+        <strong>Cảnh báo.</strong>
+        Bạn tự chịu trách nhiệm khi dùng công cụ này để phân tích hoặc ra quyết định giao dịch.
+        Kết quả chỉ để tham khảo; giao dịch thật còn phụ thuộc phí, giá khớp lệnh và quy định của sàn.
+      </div>
+    </div>
+
+    <div id="status" class="status-banner" role="status" aria-live="polite">Đang khởi động app...</div>
+
+    <section id="dcaPage" class="tool-page" data-tool-page="dca">
+      <main class="terminal-layout">
+      <aside class="control-panel">
+        <section class="fc-panel panel-card">
+          <div class="section-title">Thiết lập chiến lược</div>
+          <label>
+            Cặp giao dịch
+            <input class="fc-input" id="symbol" type="text" list="symbolOptions" placeholder="BTC-USDT-SWAP">
+            <datalist id="symbolOptions"></datalist>
+          </label>
+          <div class="market-meta" id="selectedInstrumentMeta">Chưa có dữ liệu cặp giao dịch.</div>
+        </section>
+
+        <section class="fc-panel panel-card two-columns">
+          <div class="section-title full-row">Khung dữ liệu</div>
+          <label>
+            <span class="label-heading">Khung thời gian</span>
+            <select class="fc-select" id="timeframe"></select>
+          </label>
+          <label>
+            <span class="label-heading">Số ngày lịch sử <span class="field-hint" id="daysMaxHint"></span></span>
+            <input class="fc-input" id="days" type="number" min="1" step="1" value="7">
+          </label>
+        </section>
+
+        <section class="fc-panel panel-card">
+          <div class="section-title">Hướng</div>
+          <div class="direction-switch" role="group" aria-label="Hướng giao dịch">
+            <label>
+              <input type="radio" name="directionChoice" value="Long" checked>
+              <span>Long ↑</span>
+            </label>
+            <label>
+              <input type="radio" name="directionChoice" value="Short">
+              <span>Short ↓</span>
+            </label>
+          </div>
+          <select id="direction" class="visually-hidden" aria-hidden="true" tabindex="-1">
+            <option value="Long">Long</option>
+            <option value="Short">Short</option>
+          </select>
+        </section>
+
+        <section class="fc-panel panel-card form-grid">
+          <div class="section-title full-row">Giá và tham số DCA</div>
+          <label>
+            Bước giá %
+            <input class="fc-input" id="priceStepPct" type="number" min="0.0001" step="0.0001" value="0.75">
+          </label>
+          <label>
+            Mức chốt lời (%)
+            <input class="fc-input" id="tpPct" type="number" min="0.0001" step="0.0001" value="0.4">
+          </label>
+          <label>
+            Lệnh an toàn tối đa
+            <input class="fc-input" id="maxSafetyOrders" type="number" min="0" max="1000" step="1" value="26">
+          </label>
+          <label>
+            Nhân khối lượng
+            <input class="fc-input" id="amountMult" type="number" min="0.0001" step="0.0001" value="1.05">
+          </label>
+          <label>
+            Nhân bước giá
+            <input class="fc-input" id="stepMult" type="number" min="0.0001" step="0.0001" value="0.98">
+          </label>
+          <label>
+            SO1 / lệnh gốc (tỷ lệ)
+            <input class="fc-input" id="so1Ratio" type="number" min="0.1" max="3" step="0.0001" value="1">
+          </label>
+          <label>
+            Lệnh gốc (USDT)
+            <input class="fc-input" id="baseOrderAmount" type="number" min="0.0001" max="1000000" step="0.0001" value="1">
+          </label>
+        </section>
+
+        <section class="fc-panel panel-card action-card">
+          <button id="backtestBtn" class="primary-action fc-button fc-button-primary" type="button">Kiểm tra lịch sử</button>
+          <p class="field-help">Mô phỏng DCA dùng phí và trượt giá bằng 0. Vị thế còn mở được đóng ở nến cuối.</p>
+        </section>
+      </aside>
+
+      <section class="main-board">
+        <section class="metric-grid" id="metricGrid"></section>
+
+        <section class="fc-panel board-card chart-card">
+          <div class="card-heading">
+            <div>
+              <div class="section-title">Nến giá</div>
+              <h2 id="chartTitle">Biểu đồ giá và các mức DCA</h2>
+              <p class="card-micro-hint">Biểu đồ nến sử dụng <a href="https://www.tradingview.com/" rel="external">TradingView Lightweight Charts™</a>.</p>
+            </div>
+            <div class="meta-pill" id="chartInfo">Chưa tải nến.</div>
+          </div>
+          <div id="chart"></div>
+          <div class="chart-legend">
+            <span><i class="legend-dot entry"></i>Vào lệnh</span>
+            <span><i class="legend-dot safety"></i><span id="priceLegendSafety">Lượt giảm / lệnh thêm</span></span>
+            <span><i class="legend-dot tp"></i><span id="priceLegendTp">Chạm chốt lời</span></span>
+          </div>
+        </section>
+
+        <section class="split-grid">
+          <section class="fc-panel board-card cycle-card">
+            <div class="card-heading">
+              <div>
+                <div class="section-title">Hiệu suất theo chu kỳ</div>
+                <h2 id="cycleSectionHeading">Lượt giảm và lượt hồi chạm TP</h2>
+              </div>
+              <div class="meta-pill" id="cycleInfo">Chưa kiểm tra.</div>
+            </div>
+            <div class="panel-chart-block">
+              <canvas id="cycleChart" class="chart-surface" width="760" height="280"></canvas>
+              <p class="chart-interaction-hint" id="cycleChartHint"></p>
+            </div>
+            <div id="cycleTable" role="region" tabindex="0" aria-label="Bảng chu kỳ" class="table-wrap empty-state">Chưa có dữ liệu chu kỳ.</div>
+          </section>
+
+          <section class="fc-panel board-card preview-card">
+            <div class="card-heading">
+              <div>
+                <div class="section-title">Bảng mức DCA</div>
+                <h2>Vào lệnh, lệnh thêm và chốt lời</h2>
+                <p class="card-micro-hint">Các mức giá minh họa theo giá mới nhất trong dữ liệu đã tải.</p>
+              </div>
+              <div class="meta-pill" id="previewInfo">Chưa xem trước.</div>
+            </div>
+            <div class="panel-chart-block">
+              <canvas id="previewChart" class="chart-surface" width="760" height="280"></canvas>
+              <div class="chart-legend preview-chart-legend" id="previewChartLegend" aria-hidden="true"></div>
+            </div>
+            <div id="previewTable" role="region" tabindex="0" aria-label="Bảng mức DCA" class="table-wrap empty-state">Chưa có bảng DCA.</div>
+          </section>
+        </section>
+      </section>
+      </main>
+    </section>
+
+    <section id="gridMarginPage" class="tool-page" data-tool-page="grid-margin" hidden>
+      <main class="grid-margin-layout">
+        <aside class="control-panel">
+          <section class="fc-panel panel-card">
+            <div class="section-title">Cặp giao dịch</div>
+            <label>
+              Chọn cặp OKX
+              <input class="fc-input" id="gridSymbol" type="text" list="symbolOptions" placeholder="BTC-USDT-SWAP">
+            </label>
+            <div class="market-meta" id="gridSymbolMeta">Chưa chọn cặp giao dịch.</div>
+          </section>
+
+          <section class="fc-panel panel-card action-card">
+            <button id="gridMarginBtn" class="primary-action fc-button fc-button-primary" type="button">Phân tích biên lưới</button>
+          </section>
+        </aside>
+
+        <section class="main-board grid-margin-board">
+          <section class="fc-panel board-card grid-margin-hero-card" id="gridMarginHero">
+            <div class="section-title">Biên lợi nhuận trên mỗi lưới</div>
+            <div class="grid-margin-result empty-state" id="gridMarginResult">
+              Chọn cặp giao dịch rồi bấm Phân tích biên lưới.
+            </div>
+          </section>
+        </section>
+      </main>
+    </section>
+
+    <section id="volatilityPage" class="tool-page" data-tool-page="volatility" hidden>
+      <main class="volatility-layout">
+        <aside class="control-panel volatility-controls">
+          <section class="fc-panel panel-card">
+            <div class="section-title">Điều kiện quét</div>
+            <label>
+              <span class="label-heading">Bước % (biên lưới / DCA)</span>
+              <input class="fc-input" id="volatilityThreshold" type="number" min="0" max="100" step="0.01" value="0.4" inputmode="decimal">
+              <span class="field-help">Đếm mỗi lần giá đi đủ ± bước % trong cửa sổ. Đặt bằng biên lưới hoặc bước DCA. Nhập 0: đếm liên tục mỗi lần last price đổi.</span>
+            </label>
+            <label>
+              <span class="label-heading">Khoảng thời gian (giây)</span>
+              <input class="fc-input" id="volatilityWindow" type="number" min="1" max="3600" step="1" value="300" inputmode="numeric">
+              <span class="field-help">Cửa sổ trượt tối đa 1 giờ. Ví dụ: 60 = 1 phút, 300 = 5 phút, 3600 = 1 giờ.</span>
+            </label>
+          </section>
+
+          <section class="fc-panel panel-card action-card volatility-action-card">
+            <button id="volatilityToggle" class="primary-action fc-button fc-button-primary" type="button">Bắt đầu quét</button>
+            <p class="field-help">Scanner chỉ đọc dữ liệu công khai, không đặt lệnh.</p>
+          </section>
+
+          <section class="fc-panel panel-card scanner-status-card" aria-labelledby="volatilityConnectionHeading">
+            <div class="section-title" id="volatilityConnectionHeading">Kết nối trực tiếp OKX</div>
+            <div id="volatilityConnection" class="scanner-connection" role="status" aria-live="polite">Chưa bắt đầu.</div>
+          </section>
+        </aside>
+
+        <section class="main-board volatility-board">
+          <section class="volatility-warmup" id="volatilityWarmup" aria-label="Tiến độ warmup nến">
+            <div class="warmup-heading">
+              <span class="warmup-label">Warmup nến 1s</span>
+              <strong id="volatilityWarmupText">Chưa chạy</strong>
+            </div>
+            <div
+              class="warmup-track"
+              id="volatilityWarmupBar"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              aria-labelledby="volatilityWarmupText"
+            >
+              <div class="warmup-fill" id="volatilityWarmupFill"></div>
+            </div>
+          </section>
+
+          <section class="fc-panel board-card volatility-results-card">
+            <div class="card-heading">
+              <div>
+                <div class="section-title">Xếp hạng thời gian thực</div>
+                <h2>Coin có nhiều nhịp ± bước %</h2>
+                <p class="card-micro-hint">Hiện dần khi có nhịp ±%. Cột Cửa sổ: tạm (12/300s) hoặc đủ. Sort theo nhịp; hòa thì ưu tiên đủ cửa sổ.</p>
+              </div>
+              <div class="meta-pill" id="volatilityResultInfo">Top 0</div>
+            </div>
+            <div id="volatilityResults" role="region" tabindex="0" aria-label="Xếp hạng biến động" class="table-wrap scanner-table empty-state">
+              Nhập bước % rồi bấm Bắt đầu quét. Bảng hiện dần ngay khi coin có nhịp ±%.
+            </div>
+          </section>
+        </section>
+      </main>
+    </section>
+
+  </div>
+  <script src="./vendor/lightweight-charts.standalone.production.js" defer></script>
+  <script src="./dca-engine.js" defer></script>
+  <script src="./grid-margin-ui.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="./volatility-scanner-core.js" defer></script>
+  <script src="./volatility-scanner.js" defer></script>
+</body>
+</html>

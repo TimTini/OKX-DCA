@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo biểu đồ chu kỳ — OKX DCA Backtest</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./field-console.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="fc">
+  <div class="app-shell demo-page">
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="okx-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>Demo biểu đồ</h1>
+          <p>Dữ liệu test cố định — so sánh cách hiển thị “hiệu suất theo chu kỳ” và lượt giảm / hồi TP.</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="top-chip demo-nav-link" href="./">← Về Backtest</a>
+      </div>
+    </header>
+
+    <main class="demo-main">
+      <p class="demo-lead">
+        Các biểu đồ dưới đây dùng dữ liệu test cố định để so sánh các cách nhìn chu kỳ DCA:
+        độ giảm, độ hồi về TP, số SO khớp và lãi/lỗ từng chu kỳ.
+      </p>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">App hiện tại</div>
+            <h2>Hai nửa trục: lượt giảm (đất nung ↓) và hồi về giá thoát (vàng cát ↑)</h2>
+          </div>
+          <div class="meta-pill">Dữ liệu test</div>
+        </div>
+        <p class="demo-caption">Giống thẻ “Hiệu suất theo chu kỳ” trên trang chính.</p>
+        <div class="demo-chart-shell"><canvas id="chartBidirectional" width="900" height="280"></canvas></div>
+      </section>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">Cột nhóm</div>
+            <h2>Mỗi chu kỳ: % giảm vs % hồi (cùng đơn vị)</h2>
+          </div>
+          <div class="meta-pill">Cột nhóm</div>
+        </div>
+        <p class="demo-caption">Hai cột cạnh nhau — dễ so sánh “độ giảm” và “độ hồi” trong một chu kỳ.</p>
+        <div class="demo-chart-shell"><canvas id="chartGrouped" width="900" height="280"></canvas></div>
+      </section>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">Cột xếp chồng 100%</div>
+            <h2>Tỷ lệ giữa % giảm và % hồi trong chu kỳ</h2>
+          </div>
+          <div class="meta-pill">Stacked %</div>
+        </div>
+        <p class="demo-caption">Mỗi cột cao bằng nhau; độ dày màu cho thấy chu kỳ “nặng” phần giảm hay phần hồi.</p>
+        <div class="demo-chart-shell"><canvas id="chartStackedPct" width="900" height="280"></canvas></div>
+      </section>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">Combo</div>
+            <h2>Lãi/lỗ từng chu kỳ (cột) + lãi/lỗ tích lũy (đường)</h2>
+          </div>
+          <div class="meta-pill">Bar + line</div>
+        </div>
+        <p class="demo-caption">Thấy chu kỳ nào mang lại phần lớn kết quả và đường vốn lũy kế.</p>
+        <div class="demo-chart-shell"><canvas id="chartCombo" width="900" height="280"></canvas></div>
+      </section>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">Phân tán</div>
+            <h2>Số lần khớp SO so với lãi/lỗ chu kỳ</h2>
+          </div>
+          <div class="meta-pill">Điểm phân tán</div>
+        </div>
+        <p class="demo-caption">Gợi ý mối quan hệ “nhiều lượt giảm” có tương ứng lãi/lỗ hay không.</p>
+        <div class="demo-chart-shell"><canvas id="chartScatter" width="900" height="280"></canvas></div>
+      </section>
+
+      <section class="fc-panel board-card cycle-card demo-card">
+        <div class="card-heading">
+          <div>
+            <div class="section-title">Từng bước</div>
+            <h2>Lãi/lỗ tích lũy qua các chu kỳ</h2>
+          </div>
+          <div class="meta-pill">Tích lũy</div>
+        </div>
+        <p class="demo-caption">Mỗi bậc = đóng góp của một chu kỳ; cột cuối = tổng.</p>
+        <div class="demo-chart-shell"><canvas id="chartWaterfall" width="900" height="280"></canvas></div>
+      </section>
+    </main>
+  </div>
+  <script src="./demo.js" defer></script>
+</body>
+</html>

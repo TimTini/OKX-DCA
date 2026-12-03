@@ -20,13 +20,13 @@ const DEMO_CYCLES = [
 ];
 
 const COLORS = {
-  green: '#eecc82',
-  red: '#ec927b',
-  blue: '#dfc9ae',
-  amber: '#e9a369',
-  muted: '#bfab97',
-  bg: '#1c1713',
-  grid: 'rgba(191, 171, 151, 0.16)',
+  green: '#55d692',
+  red: '#ff707a',
+  blue: '#78adff',
+  amber: '#efc465',
+  muted: '#a3afae',
+  bg: '#0b0e0e',
+  grid: 'rgba(163, 175, 174, 0.16)',
 };
 
 function formatPct(value, digits = 2) {
@@ -265,10 +265,10 @@ function drawCombo(canvas) {
     const cx = padL + index * slot + slot / 2;
     const h = (Math.abs(t.pnl) / barSpan) * chartH;
     if (t.pnl >= 0) {
-      ctx.fillStyle = 'rgba(238, 204, 130, 0.55)';
+      ctx.fillStyle = 'rgba(85, 214, 146, 0.55)';
       ctx.fillRect(cx - barW / 2, zeroBarY - h, barW, h);
     } else {
-      ctx.fillStyle = 'rgba(236, 146, 123, 0.55)';
+      ctx.fillStyle = 'rgba(255, 112, 122, 0.55)';
       ctx.fillRect(cx - barW / 2, zeroBarY, barW, h);
     }
   });
@@ -332,7 +332,7 @@ function drawScatter(canvas) {
 
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = t.pnl >= 0 ? 'rgba(238, 204, 130, 0.75)' : 'rgba(236, 146, 123, 0.75)';
+    ctx.fillStyle = t.pnl >= 0 ? 'rgba(85, 214, 146, 0.75)' : 'rgba(255, 112, 122, 0.75)';
     ctx.fill();
 
     ctx.strokeStyle = COLORS.amber;
@@ -408,7 +408,7 @@ function drawWaterfall(canvas) {
     const yTop = padT + chartH - ((high - minVal) / span) * chartH;
     const yBot = padT + chartH - ((low - minVal) / span) * chartH;
 
-    ctx.fillStyle = f >= 0 ? 'rgba(238, 204, 130, 0.65)' : 'rgba(236, 146, 123, 0.65)';
+    ctx.fillStyle = f >= 0 ? 'rgba(85, 214, 146, 0.65)' : 'rgba(255, 112, 122, 0.65)';
     ctx.fillRect(x, yTop, barW, Math.max(2, yBot - yTop));
 
     ctx.fillStyle = COLORS.muted;
@@ -422,7 +422,7 @@ function drawWaterfall(canvas) {
   const tx = padL + ix * slot + slot / 2 - barW / 2;
   const tyTop = padT + chartH - ((highTot - minVal) / span) * chartH;
   const tyBot = padT + chartH - ((lowTot - minVal) / span) * chartH;
-  ctx.fillStyle = 'rgba(223, 201, 174, 0.55)';
+  ctx.fillStyle = 'rgba(120, 173, 255, 0.55)';
   ctx.fillRect(tx, tyTop, barW, Math.max(3, tyBot - tyTop));
 
   ctx.fillStyle = COLORS.muted;
@@ -434,9 +434,9 @@ function drawWaterfall(canvas) {
   ctx.fillText(`cao ${maxVal.toFixed(1)}`, width - padR - 52, padT + chartH + 18);
 
   drawLegend(ctx, padL, 10, [
-    { color: 'rgba(238, 204, 130, 0.65)', label: 'Bậc dương' },
-    { color: 'rgba(236, 146, 123, 0.65)', label: 'Bậc âm' },
-    { color: 'rgba(223, 201, 174, 0.55)', label: 'Tổng Σ' },
+    { color: 'rgba(85, 214, 146, 0.65)', label: 'Bậc dương' },
+    { color: 'rgba(255, 112, 122, 0.65)', label: 'Bậc âm' },
+    { color: 'rgba(120, 173, 255, 0.55)', label: 'Tổng Σ' },
   ]);
 }
 

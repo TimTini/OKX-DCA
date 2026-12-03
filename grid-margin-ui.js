@@ -196,12 +196,12 @@
       context.scale(dpr, dpr);
     }
     context.clearRect(0, 0, cssWidth, cssHeight);
-    context.fillStyle = '#1c1713';
+    context.fillStyle = '#0b0e0e';
     context.fillRect(0, 0, cssWidth, cssHeight);
 
     const curve = validCurvePoints(points);
     if (curve.length < 2) {
-      context.fillStyle = '#bfab97';
+      context.fillStyle = '#a3afae';
       context.font = '14px sans-serif';
       context.textAlign = 'center';
       context.textBaseline = 'middle';
@@ -220,14 +220,14 @@
     const yFor = (value) => padding.top + ((maxValue - value) / span) * plotHeight;
     const zeroY = yFor(0);
 
-    context.strokeStyle = '#574638';
+    context.strokeStyle = '#343b3b';
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(padding.left, zeroY);
     context.lineTo(cssWidth - padding.right, zeroY);
     context.stroke();
 
-    context.strokeStyle = curve[curve.length - 1].returnPct >= 0 ? '#eecc82' : '#ec927b';
+    context.strokeStyle = curve[curve.length - 1].returnPct >= 0 ? '#55d692' : '#ff707a';
     context.lineWidth = 2;
     context.lineJoin = 'round';
     context.lineCap = 'round';

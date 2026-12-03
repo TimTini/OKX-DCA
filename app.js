@@ -156,10 +156,10 @@ function uiDirectionLabels(directionRaw) {
     legendSafety: `Lượt ${move} / lệnh thêm`,
     legendTp: 'Chạm chốt lời',
     sectionTitle: `Lượt ${move} và chạm chốt lời`,
-    // Long: đất nung = đi ngược (giá giảm), vàng cát = về chốt lời. Short: vàng cát = % tăng đi ngược, đất nung = % giảm về chốt lời.
+    // Long: đỏ = đi ngược (giá giảm), xanh lá = về chốt lời. Short: xanh lá = % tăng đi ngược, đỏ = % giảm về chốt lời.
     cycleInfoDual: isShort
-      ? 'vàng cát % tăng (đi ngược), đất nung % giảm (về chốt lời)'
-      : `đất nung % ${move} (đi ngược), vàng cát % về chốt lời`,
+      ? 'Tăng ngược hướng (xanh) · Giảm về chốt lời (đỏ)'
+      : `Giảm ngược hướng (đỏ) · Tăng về chốt lời (xanh)`,
     emptyCycleHint: `lượt ${move} / chạm chốt lời`,
     /** Bản đồ “an toàn”: độ lún lũy kế các mức so với entry (khớp cột % so với Entry / cum_dev_pct). */
     previewSafetyMap: 'Khoảng cách từng mức so với giá vào',
@@ -180,8 +180,8 @@ function syncPreviewChartLegend(directionRaw) {
   }
   const L = uiDirectionLabels(directionRaw);
   const isShort = String(directionRaw || '').trim() === 'Short';
-  const colorSafety = isShort ? '#eecc82' : '#ec927b';
-  const colorRecovery = isShort ? '#ec927b' : '#eecc82';
+  const colorSafety = isShort ? '#55d692' : '#ff707a';
+  const colorRecovery = isShort ? '#ff707a' : '#55d692';
   box.innerHTML = `
     <span><i class="legend-dot" style="background:${colorSafety}"></i>${escapeHtml(L.previewSafetyMap)}</span>
     <span><i class="legend-dot" style="background:${colorRecovery}"></i>${escapeHtml(L.reboundPreview)}</span>
@@ -891,9 +891,9 @@ function showCanvasEmptyState(canvasId, message) {
   const canvas = qs(canvasId);
   const { ctx, width, height } = prepareCanvas(canvas);
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#1c1713';
+  ctx.fillStyle = '#0b0e0e';
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.font = '15px Inter, system-ui, sans-serif';
   ctx.fillText(message, 28, height / 2);
 }
@@ -915,18 +915,18 @@ function ensurePriceChart() {
       width: Math.max(320, Math.floor(chartContainer.clientWidth || 0)),
       height: Math.max(220, Math.floor(chartContainer.clientHeight || 0)),
       layout: {
-        background: { color: '#1c1713' },
-        textColor: '#bfab97',
+        background: { color: '#0b0e0e' },
+        textColor: '#a3afae',
       },
       grid: {
-        vertLines: { color: 'rgba(191, 171, 151, 0.10)' },
-        horzLines: { color: 'rgba(191, 171, 151, 0.10)' },
+        vertLines: { color: 'rgba(163, 175, 174, 0.10)' },
+        horzLines: { color: 'rgba(163, 175, 174, 0.10)' },
       },
       rightPriceScale: {
-        borderColor: 'rgba(191, 171, 151, 0.22)',
+        borderColor: 'rgba(163, 175, 174, 0.22)',
       },
       timeScale: {
-        borderColor: 'rgba(191, 171, 151, 0.22)',
+        borderColor: 'rgba(163, 175, 174, 0.22)',
         timeVisible: true,
         secondsVisible: false,
       },
@@ -938,11 +938,11 @@ function ensurePriceChart() {
     });
 
     const candleOptions = {
-      upColor: '#eecc82',
-      downColor: '#ec927b',
+      upColor: '#55d692',
+      downColor: '#ff707a',
       borderVisible: false,
-      wickUpColor: '#eecc82',
-      wickDownColor: '#ec927b',
+      wickUpColor: '#55d692',
+      wickDownColor: '#ff707a',
     };
 
     let candleSeries = null;
@@ -1303,12 +1303,12 @@ function markerEventChartPoint(event) {
 
 function markerEventSegmentColor(eventKind) {
   if (eventKind === 'SO') {
-    return 'rgba(236, 146, 123, 0.82)';
+    return 'rgba(255, 112, 122, 0.82)';
   }
   if (eventKind === 'TP') {
-    return 'rgba(238, 204, 130, 0.86)';
+    return 'rgba(85, 214, 146, 0.86)';
   }
-  return 'rgba(233, 163, 105, 0.86)';
+  return 'rgba(239, 196, 101, 0.86)';
 }
 
 function drawTraceLineSegment(fromPoint, toPoint, color, drawnTraceSegments) {
@@ -1359,7 +1359,7 @@ function markerFromEvent(trace, event) {
     time: eventTime,
     position: eventPrice === null ? fallbackPosition : 'atPriceMiddle',
     price: eventPrice === null ? undefined : eventPrice,
-    color: isSafetyEvent ? '#ec927b' : (eventKind === 'TP' ? '#eecc82' : '#e9a369'),
+    color: isSafetyEvent ? '#ff707a' : (eventKind === 'TP' ? '#55d692' : '#efc465'),
     shape: 'circle',
     text: isSafetyEvent ? 'SO' : eventKind,
   };
@@ -1434,8 +1434,8 @@ function renderTraceOverlay() {
       return;
     }
 
-    const adverseColor = 'rgba(236, 146, 123, 0.82)';
-    const recoveryColor = trace.closed_by_tp ? 'rgba(238, 204, 130, 0.86)' : 'rgba(233, 163, 105, 0.86)';
+    const adverseColor = 'rgba(255, 112, 122, 0.82)';
+    const recoveryColor = trace.closed_by_tp ? 'rgba(85, 214, 146, 0.86)' : 'rgba(239, 196, 101, 0.86)';
     drawTraceLineSegment(
       { time: startTime, value: entryPrice },
       { time: extremeTime, value: extremePrice },
@@ -1449,14 +1449,14 @@ function renderTraceOverlay() {
       drawnTraceSegments,
     );
 
-    const exitColor = trace.closed_by_tp ? '#eecc82' : '#e9a369';
+    const exitColor = trace.closed_by_tp ? '#55d692' : '#efc465';
     const exitText = trace.closed_by_tp ? 'TP' : 'Kết thúc';
 
     if (Number(trace.safety_fills) > 0) {
       upsertSingleMarkerPerCandle(markersByCandle, {
         time: extremeTime,
         position: trace.direction === 'Long' ? 'belowBar' : 'aboveBar',
-        color: '#ec927b',
+        color: '#ff707a',
         shape: 'circle',
         text: 'SO',
       });
@@ -2023,14 +2023,14 @@ function drawPreviewChart(rowsRaw) {
 
   const L = uiDirectionLabels(directionRaw);
   const isShort = String(directionRaw || '').trim() === 'Short';
-  const colorSafetyMap = isShort ? '#eecc82' : '#ec927b';
-  const colorRecovery = isShort ? '#ec927b' : '#eecc82';
+  const colorSafetyMap = isShort ? '#55d692' : '#ff707a';
+  const colorRecovery = isShort ? '#ff707a' : '#55d692';
 
   const { ctx, width, height } = prepareCanvas(canvas);
   const { padLeft, padRight, padTop, padBottom, chartWidth, chartHeight, baseY } = previewPlotLayout(width, height);
 
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#1c1713';
+  ctx.fillStyle = '#0b0e0e';
   ctx.fillRect(0, 0, width, height);
 
   let maxY = 1;
@@ -2045,20 +2045,20 @@ function drawPreviewChart(rowsRaw) {
   const barWidth = Math.max(2, Math.min(14, slot * 0.22));
   const gap = barWidth * 0.35;
 
-  ctx.strokeStyle = 'rgba(191, 171, 151, 0.16)';
+  ctx.strokeStyle = 'rgba(163, 175, 174, 0.16)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padLeft, baseY);
   ctx.lineTo(width - padRight, baseY);
   ctx.stroke();
 
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.font = '12px Inter, system-ui, sans-serif';
   ctx.fillText('0', padLeft - 10, baseY + 4);
   ctx.fillText(formatPct(maxY, 1), padLeft - 34, padTop + 10);
 
   ctx.save();
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.font = '11px Inter, system-ui, sans-serif';
   ctx.translate(14, padTop + chartHeight / 2);
   ctx.rotate(-Math.PI / 2);
@@ -2086,7 +2086,7 @@ function drawPreviewChart(rowsRaw) {
 
     if (index === 0 || index === rows.length - 1 || index % labelStride === 0) {
       const labelShort = row.level === 0 ? 'E' : String(row.level);
-      ctx.fillStyle = '#bfab97';
+      ctx.fillStyle = '#a3afae';
       ctx.font = '11px Inter, system-ui, sans-serif';
       ctx.fillText(labelShort, cx - (labelShort.length === 1 ? 3 : 6), height - 10);
     }
@@ -2265,7 +2265,7 @@ function drawCycleChart() {
   const { padLeft, padRight, padTop, padBottom, chartWidth, chartHeight, baseY } = cyclePlotLayout(width, height);
 
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#1c1713';
+  ctx.fillStyle = '#0b0e0e';
   ctx.fillRect(0, 0, width, height);
 
   const hintEl = qs('cycleChartHint');
@@ -2311,14 +2311,14 @@ function drawCycleChart() {
   const barWidth = Math.max(2, Math.min(14, slotPx * 0.22));
   const gap = barWidth * 0.35;
 
-  ctx.strokeStyle = 'rgba(191, 171, 151, 0.16)';
+  ctx.strokeStyle = 'rgba(163, 175, 174, 0.16)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padLeft, baseY);
   ctx.lineTo(width - padRight, baseY);
   ctx.stroke();
 
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.font = '12px Inter, system-ui, sans-serif';
   ctx.fillText('0', padLeft - 10, baseY + 4);
   ctx.fillText(formatPct(maxY, 1), padLeft - 34, padTop + 10);
@@ -2329,16 +2329,16 @@ function drawCycleChart() {
 
   const L = uiDirectionLabels(traces[0]?.direction || qs('direction').value);
   const isShort = String(traces[0]?.direction || '').trim() === 'Short';
-  const colorMove = isShort ? '#eecc82' : '#ec927b';
-  const colorRebound = isShort ? '#ec927b' : '#eecc82';
+  const colorMove = isShort ? '#55d692' : '#ff707a';
+  const colorRebound = isShort ? '#ff707a' : '#55d692';
 
   ctx.fillStyle = colorMove;
   ctx.fillRect(padLeft, 10, 10, 10);
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.fillText(L.chartAdverse, padLeft + 14, 19);
   ctx.fillStyle = colorRebound;
   ctx.fillRect(padLeft + 118, 10, 10, 10);
-  ctx.fillStyle = '#bfab97';
+  ctx.fillStyle = '#a3afae';
   ctx.fillText(L.chartRebound, padLeft + 132, 19);
 
   for (let i = 0; i < traces.length; i += 1) {
@@ -2371,7 +2371,7 @@ function drawCycleChart() {
       const boxTop = padTop - 4;
       const boxBottom = baseY + 4;
       ctx.save();
-      ctx.strokeStyle = 'rgba(233, 163, 105, 0.95)';
+      ctx.strokeStyle = 'rgba(239, 196, 101, 0.95)';
       ctx.lineWidth = 2;
       ctx.strokeRect(boxLeft, boxTop, boxRight - boxLeft, boxBottom - boxTop);
       ctx.restore();
@@ -2379,7 +2379,7 @@ function drawCycleChart() {
 
     const overlapsWindow = !(i + 1 <= leftEdge || i >= rightEdge);
     if (overlapsWindow && (i === 0 || i === traces.length - 1 || i % labelStride === 0)) {
-      ctx.fillStyle = '#bfab97';
+      ctx.fillStyle = '#a3afae';
       ctx.font = '11px Inter, system-ui, sans-serif';
       const labelText = String(trace.cycle_number);
       ctx.fillText(labelText, centreX - labelText.length * 3.2, height - 10);

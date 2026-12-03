@@ -154,3 +154,20 @@ candleBoundaryChecks();
 handMathChecks();
 seededBoundsCheck();
 console.log('OK browser engine hand math + seeded bounds');
+
+// A flat market reaches neither profit threshold. Zero is a result for both halves.
+const flatWeek = Array.from({ length: 169 }, (_, i) => ({
+  ts: i * 3_600_000, open: 100, high: 100, low: 100, close: 100,
+}));
+const [flatWeekCard, shortHistoryCard] = engine.compareGridMarginPeriods(flatWeek, [7, 30], [0.5, 1]);
+assert.equal(flatWeekCard.status, 'no_stable_margin');
+assert.equal(flatWeekCard.margin_pct, null);
+assert.equal(flatWeekCard.diagnostics.length, 2);
+for (const row of flatWeekCard.diagnostics) {
+  for (const half of [row.first, row.second]) {
+    assert.deepEqual(half, { completed_cycles: 0, grid_return_pct: 0, position_return_pct: 0, total_return_pct: 0 });
+  }
+}
+assert.match(flatWeekCard.reason, /nửa đầu có 0 mức lãi và nửa sau có 0/);
+assert.equal(shortHistoryCard.status, 'insufficient_data');
+assert.equal(shortHistoryCard.diagnostics, undefined);

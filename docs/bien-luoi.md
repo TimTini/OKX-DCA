@@ -47,10 +47,25 @@ Khi có nhiều mức ổn định, engine chọn theo thứ tự: tổng kết 
 
 1. Nhập hoặc chọn mã `*-USDT-SWAP`, rồi bấm **Phân tích biên lưới**.
 2. Chờ kết quả tải xong. Trong lúc request đang chạy, nút bị khóa; nếu đổi cặp, kết quả của request cũ không được dùng cho cặp mới và cần phân tích lại.
-3. Bấm từng thẻ **7 ngày**, **30 ngày** hoặc **90 ngày** để đổi cửa sổ đang xem. Việc chọn thẻ chỉ đổi trạng thái hiển thị và đường vốn; phần “Kết quả kỳ 30 ngày” cùng hướng dẫn nhập trên OKX vẫn dựa trên thẻ 30 ngày mặc định.
+3. Bấm từng thẻ **7 ngày**, **30 ngày** hoặc **90 ngày** để đổi cửa sổ đang xem. Việc chọn thẻ đổi kỳ của bảng đối chiếu và đường vốn; phần “Kết quả kỳ 30 ngày” cùng hướng dẫn nhập trên OKX vẫn dựa trên thẻ 30 ngày mặc định.
 4. Bấm **Xem diễn biến mô phỏng** để mở/đóng biểu đồ. Biểu đồ được vẽ cho thẻ đang chọn; nếu không đủ hai điểm hợp lệ, giao diện báo không đủ dữ liệu thay vì vẽ đường sai.
 
 Nếu mã trống, trang yêu cầu chọn cặp. Nếu mã không hợp lệ, OKX không trả được dữ liệu, hoặc dữ liệu không đạt kiểm tra, trang hiển thị lỗi và xóa kết quả đang hiển thị để tránh đọc nhầm dữ liệu cũ.
+
+## Khi không có biên đạt
+
+Chọn thẻ kỳ muốn xem. Lý do trên thẻ ghi số mức biên có lãi trong nửa đầu và nửa sau. Để đạt, **cùng một biên** phải có tổng lãi/lỗ lớn hơn 0 ở cả hai nửa. Hòa vốn ở một nửa cũng khiến biên bị loại.
+
+Chọn mức biên trong bảng đối chiếu để xem hai nửa đặt cạnh nhau. Biên ban đầu là 1,0% nếu có, hoặc mức gần nhất. Bạn có thể xem từng mức tính được mà không phải tải lại nến.
+
+| Chỉ số | Cách đọc |
+| --- | --- |
+| Số vòng đã khớp | Số vòng mua rồi bán lại theo lưới đã hoàn tất trong nửa kỳ. Lần đóng vị thế để kết toán cuối kỳ không tính là một vòng. |
+| Lãi từ các vòng lưới | Tổng lãi của những vòng đã hoàn tất, tính theo phần trăm vốn đầu nửa kỳ. |
+| Lãi/lỗ vị thế còn giữ | Lãi/lỗ của lượng tài sản còn giữ ngay trước khi kết toán theo giá đóng cuối nửa kỳ, cùng đơn vị với lãi từ các vòng. |
+| Tổng lãi/lỗ | Tổng hai khoản trên trước khi làm tròn. Đây là số dùng để xét đạt cho từng nửa. |
+
+Ví dụ, 30 vòng lưới lãi tổng cộng 2,93% nhưng phần vị thế còn giữ lỗ 6,92% thì nửa kỳ lỗ khoảng 3,99%. Số vòng dương vẫn có thể đi cùng tổng lãi/lỗ âm. Nếu kỳ thiếu lịch sử để chạy mô phỏng, giao diện báo thiếu dữ liệu.
 
 ## Giới hạn khi diễn giải
 

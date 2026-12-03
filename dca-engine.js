@@ -1684,6 +1684,15 @@
     return runGridBacktestOnBars(bars, config, 0, 0, true);
   }
 
+  function halfPeriodMetrics(run) {
+    return {
+      completed_cycles: run.completed_cycles,
+      grid_return_pct: (run.grid_profit / run.investment) * 100,
+      position_return_pct: ((run.total_pnl - run.grid_profit) / run.investment) * 100,
+      total_return_pct: (run.total_pnl / run.investment) * 100,
+    };
+  }
+
   function evaluateCandidate(bars, marginPct) {
     const halves = splitBarsHalf(bars);
     const full = runMargin(bars, marginPct);
@@ -1694,6 +1703,8 @@
       total_pnl: Number(full.total_pnl),
       max_drawdown: Number(full.max_drawdown),
       completed_cycles: Math.trunc(full.completed_cycles),
+      first: halfPeriodMetrics(first),
+      second: halfPeriodMetrics(second),
       first_half_pnl: Number(first.total_pnl),
       second_half_pnl: Number(second.total_pnl),
       stable: Number(first.total_pnl) > 0 && Number(second.total_pnl) > 0,
@@ -1774,12 +1785,15 @@
       });
       const picked = pickStableCandidate(candidates);
       if (picked === null) {
-        results.push(emptyPeriod(
-          periodDays,
-          windowBars.length,
-          'no_stable_margin',
-          'Các mức đã thử không cho kết quả dương ở cả hai giai đoạn.',
-        ));
+        const count = candidates.length;
+        const firstPositive = candidates.filter((candidate) => candidate.first_half_pnl > 0).length;
+        const secondPositive = candidates.filter((candidate) => candidate.second_half_pnl > 0).length;
+        const reason = count
+          ? `Trong ${count} mức biên tính được, nửa đầu có ${firstPositive} mức lãi và nửa sau có ${secondPositive} mức lãi. Không có cùng một mức biên lãi ở cả hai nửa kỳ.`
+          : 'Không tính được kết quả cho mức biên nào trong kỳ này.';
+        const period = emptyPeriod(periodDays, windowBars.length, 'no_stable_margin', reason);
+        period.diagnostics = candidates.map(({ margin_pct, first, second }) => ({ margin_pct, first, second }));
+        results.push(period);
         return;
       }
       const observed = observedPriceRange(windowBars);

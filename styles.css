@@ -83,6 +83,19 @@ tr.cycle-row-selected, .table-wrap tbody tr:hover { background: var(--fc-surface
 .grid-result-card { display: grid; gap: 8px; text-align: left; }
 .grid-result-card-heading, .grid-result-card-metrics { display: grid; gap: 4px; }
 .grid-result-card-subtitle, .grid-result-card-detail, .grid-result-warning { font-size: 12px; color: var(--fc-muted); }
+.grid-diagnostics { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--fc-border); background: var(--fc-surface-raised); }
+.grid-diagnostics-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.grid-diagnostics-heading h3 { margin: 0; }
+.grid-diagnostics-intro, .grid-diagnostics-empty, .grid-diagnostics-explanation { margin: 4px 0 0; color: var(--fc-muted); font-size: 12px; }
+.grid-diagnostics-control { display: grid; gap: 5px; min-width: 150px; color: var(--fc-muted); font-size: 12px; }
+.grid-diagnostics-control select { width: 100%; min-width: 0; }
+.grid-diagnostics-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.grid-diagnostics-half { padding: 10px; border: 1px solid var(--fc-border); background: var(--fc-bg); }
+.grid-diagnostics-half h4 { margin: 0 0 8px; color: var(--fc-text); }
+.grid-diagnostics-metrics { display: grid; gap: 5px; margin: 0; }
+.grid-diagnostics-metrics div { display: flex; justify-content: space-between; gap: 10px; }
+.grid-diagnostics-metrics dt { color: var(--fc-muted); }
+.grid-diagnostics-metrics dd { margin: 0; color: var(--fc-text); font-weight: 700; }
 .warmup-track { height: 4px; margin-top: 8px; background: var(--fc-border); }
 .warmup-fill { height: 100%; width: 0; background: var(--fc-info); }
 .scanner-table { max-height: 70vh; }
@@ -97,6 +110,8 @@ tr.cycle-row-selected, .table-wrap tbody tr:hover { background: var(--fc-surface
   .tool-nav { width: 100%; }
   .terminal-layout, .grid-margin-layout, .volatility-layout { grid-template-columns: minmax(0,1fr); }
   .card-heading h2 { font-size: 19px; }
+  .grid-diagnostics-heading, .grid-diagnostics-halves { grid-template-columns: minmax(0,1fr); flex-direction: column; }
+  .grid-diagnostics-control { width: 100%; }
 }
 .demo-main { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(400px,100%),1fr)); gap: 12px; }
 .demo-lead { grid-column: 1 / -1; }

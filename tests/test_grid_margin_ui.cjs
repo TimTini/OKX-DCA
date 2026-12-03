@@ -15,6 +15,35 @@ const payload = {
   ],
 };
 
+const diagnosticPayload = {
+  ...payload,
+  periods: payload.periods.map((period) => period.period_days === 30
+    ? {
+      ...period,
+      status: 'no_stable_margin',
+      stable: false,
+      reason: 'Các mức đã thử không cho kết quả dương ở cả hai giai đoạn.',
+      diagnostics: [
+        {
+          margin_pct: 0.3,
+          first: { completed_cycles: 2, grid_return_pct: 0.4, position_return_pct: -0.6, total_return_pct: -0.2 },
+          second: { completed_cycles: 1, grid_return_pct: 0.1, position_return_pct: -0.3, total_return_pct: -0.2 },
+        },
+        {
+          margin_pct: 1,
+          first: { completed_cycles: 5, grid_return_pct: 0.8, position_return_pct: -1.2, total_return_pct: -0.4 },
+          second: { completed_cycles: 4, grid_return_pct: 0.7, position_return_pct: -0.9, total_return_pct: -0.2 },
+        },
+        {
+          margin_pct: 2,
+          first: { completed_cycles: null, grid_return_pct: null, position_return_pct: null, total_return_pct: null },
+          second: { completed_cycles: 3, grid_return_pct: 0.2, position_return_pct: 0.1, total_return_pct: 0.3 },
+        },
+      ],
+    }
+    : period),
+};
+
 test('builds three plain-language cards and defaults to 30 days', () => {
   const model = buildViewModel(payload);
   assert.equal(model.cards.length, 3);
@@ -31,6 +60,32 @@ test('rendered copy hides internal metrics', () => {
   assert.match(html, /Mặc định/);
   assert.doesNotMatch(html, /grid_profit|OOS|Pareto|commission|fee/i);
   assert.doesNotMatch(html, /An toàn|Tốt nhất/);
+});
+
+test('failed period exposes all diagnostics and defaults to the margin closest to 1%', () => {
+  const model = buildViewModel(diagnosticPayload);
+  const card = model.cards.find((item) => item.periodDays === 30);
+  assert.equal(card.diagnostics.length, 3);
+  assert.equal(card.selectedDiagnostic.marginPct, 1);
+
+  const html = renderHtml(model);
+  assert.match(html, /data-grid-diagnostics/);
+  assert.equal((html.match(/<option /g) || []).length, 3);
+  assert.match(html, /value="1" selected>1,00%/);
+  assert.equal((html.match(/Lãi từ các vòng lưới/g) || []).length, 2);
+  assert.equal((html.match(/Lãi\/lỗ vị thế còn giữ/g) || []).length, 2);
+  assert.ok((html.match(/Tổng kết quả/g) || []).length >= 2);
+  assert.match(html, /nửa đầu và nửa sau/);
+  assert.match(html, /nửa đầu và nửa sau có tổng kết quả không dương/);
+});
+
+test('diagnostics omit missing values instead of presenting fake zero metrics', () => {
+  const model = buildViewModel(diagnosticPayload);
+  const card = model.cards.find((item) => item.periodDays === 30);
+  card.selectedDiagnostic = card.diagnostics.find((item) => item.marginPct === 2);
+  const html = renderHtml(model);
+  assert.match(html, /Chưa có đủ số liệu chi tiết cho giai đoạn này\./);
+  assert.doesNotMatch(html, /Nửa đầu[\s\S]*Chu kỳ hoàn tất[\s\S]*0/);
 });
 
 test('rationale remains tied to the default 30-day recommendation', () => {

@@ -40,6 +40,76 @@
     return numberText(value, { maximumFractionDigits: 2 });
   }
 
+  function diagnosticMetric(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function normalizeDiagnosticHalf(half) {
+    const source = half && typeof half === 'object' ? half : {};
+    return {
+      completedCycles: diagnosticMetric(source.completed_cycles),
+      gridReturnPct: diagnosticMetric(source.grid_return_pct),
+      positionReturnPct: diagnosticMetric(source.position_return_pct),
+      totalReturnPct: diagnosticMetric(source.total_return_pct),
+    };
+  }
+
+  function normalizeDiagnostics(period) {
+    if (!Array.isArray(period?.diagnostics)) return [];
+    return period.diagnostics
+      .map((diagnostic) => {
+        const marginPct = diagnosticMetric(diagnostic?.margin_pct);
+        if (marginPct === null) return null;
+        return {
+          marginPct,
+          marginText: formatPct(marginPct),
+          first: normalizeDiagnosticHalf(diagnostic?.first),
+          second: normalizeDiagnosticHalf(diagnostic?.second),
+        };
+      })
+      .filter(Boolean);
+  }
+
+  function closestDiagnostic(diagnostics) {
+    return diagnostics.reduce((closest, diagnostic) => {
+      if (!closest || Math.abs(diagnostic.marginPct - 1) < Math.abs(closest.marginPct - 1)) return diagnostic;
+      return closest;
+    }, null);
+  }
+
+  function diagnosticHasValues(half) {
+    return Object.values(half).some((value) => value !== null);
+  }
+
+  function diagnosticHalfHtml(label, half) {
+    const metrics = [
+      ['Số vòng đã khớp', half.completedCycles === null ? null : formatMetric(half.completedCycles)],
+      ['Lãi từ các vòng lưới', half.gridReturnPct === null ? null : formatPct(half.gridReturnPct)],
+      ['Lãi/lỗ vị thế còn giữ', half.positionReturnPct === null ? null : formatPct(half.positionReturnPct)],
+      ['Tổng lãi/lỗ', half.totalReturnPct === null ? null : formatPct(half.totalReturnPct)],
+    ].filter(([, value]) => value !== null);
+    return `<section class="grid-diagnostics-half">
+      <h4>${escapeHtml(label)}</h4>
+      ${diagnosticHasValues(half)
+        ? `<dl class="grid-diagnostics-metrics">${metrics.map(([name, value]) => `<div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`
+        : '<p class="grid-diagnostics-empty">Chưa có đủ số liệu chi tiết cho giai đoạn này.</p>'}
+    </section>`;
+  }
+
+  function diagnosticFailureText(diagnostic, aggregateReason) {
+    const nonPositive = [];
+    if (diagnostic.first.totalReturnPct !== null && diagnostic.first.totalReturnPct <= 0) nonPositive.push('nửa đầu');
+    if (diagnostic.second.totalReturnPct !== null && diagnostic.second.totalReturnPct <= 0) nonPositive.push('nửa sau');
+    if (nonPositive.length) {
+      return `Với biên ${diagnostic.marginText}, ${nonPositive.join(' và ')} có tổng kết quả không dương nên mức này không đạt điều kiện ổn định.`;
+    }
+    return aggregateReason
+      ? `Lý do tổng hợp từ engine: ${aggregateReason}`
+      : `Biên ${diagnostic.marginText} chưa có đủ số liệu để xác định nửa thời gian không đạt.`;
+  }
+
   function normalizeHalfReturns(period) {
     if (Array.isArray(period?.half_returns)) {
       return period.half_returns.slice(0, 2);
@@ -70,6 +140,7 @@
     const source = period || {};
     const status = String(source.status || (source.stable === false ? 'no_stable_margin' : 'unknown'));
     const halfReturns = normalizeHalfReturns(source);
+    const diagnostics = normalizeDiagnostics(source);
     const copy = PERIOD_COPY[periodDays];
     const hasSource = Boolean(period);
     const unavailable = status !== 'ok' || !hasSource;
@@ -99,6 +170,8 @@
       detailText: unavailable
         ? (typeof source.reason === 'string' && source.reason.trim() ? source.reason : NO_STABLE_COPY)
         : '',
+      diagnostics,
+      selectedDiagnostic: closestDiagnostic(diagnostics),
     };
     card.rationaleText = rationaleForCard(card);
     return card;
@@ -131,19 +204,48 @@
     const selected = card.periodDays === selectedPeriodDays;
     const halfOne = card.halfReturnTexts?.[0] || '—';
     const halfTwo = card.halfReturnTexts?.[1] || '—';
-    return `<button type="button" class="grid-result-card${selected ? ' is-selected' : ''}" data-grid-period="${escapeHtml(card.periodDays)}" aria-pressed="${selected ? 'true' : 'false'}">
-      <span class="grid-result-card-heading"><span class="grid-result-card-title">${escapeHtml(card.title)}</span>${card.badge ? ` <span class="grid-result-card-badge">${escapeHtml(card.badge)}</span>` : ''}</span>
-      <span class="grid-result-card-subtitle">${escapeHtml(card.subtitle)}</span>
-      <span class="grid-result-card-status${card.isOk ? '' : ' is-muted'}">${escapeHtml(card.statusText)}</span>
-      <span class="grid-result-card-metrics">
+    const hasSummaryMetrics = [card.marginText, card.returnText, card.cyclesPerDayText, card.drawdownText, ...card.halfReturnTexts]
+      .some((value) => value && value !== '—');
+    const metricsHtml = hasSummaryMetrics ? `<span class="grid-result-card-metrics">
         <span><strong>${escapeHtml(card.marginText)}</strong> biên mỗi ô</span>
         <span>Tổng kết quả: <strong>${escapeHtml(card.returnText)}</strong></span>
         <span>Nhịp hoàn tất: <strong>${escapeHtml(card.cyclesPerDayText)}</strong>/ngày</span>
         <span>Mức giảm lớn nhất: <strong>${escapeHtml(card.drawdownText)}</strong></span>
         <span>Nửa đầu / nửa sau: <strong>${escapeHtml(halfOne)} / ${escapeHtml(halfTwo)}</strong></span>
-      </span>
+      </span>` : '';
+    return `<button type="button" class="grid-result-card${selected ? ' is-selected' : ''}" data-grid-period="${escapeHtml(card.periodDays)}" aria-pressed="${selected ? 'true' : 'false'}">
+      <span class="grid-result-card-heading"><span class="grid-result-card-title">${escapeHtml(card.title)}</span>${card.badge ? ` <span class="grid-result-card-badge">${escapeHtml(card.badge)}</span>` : ''}</span>
+      <span class="grid-result-card-subtitle">${escapeHtml(card.subtitle)}</span>
+      <span class="grid-result-card-status${card.isOk ? '' : ' is-muted'}">${escapeHtml(card.statusText)}</span>
+      ${metricsHtml}
       ${card.detailText ? `<span class="grid-result-card-detail">${escapeHtml(card.detailText)}</span>` : ''}
     </button>`;
+  }
+
+  function diagnosticsHtml(card) {
+    if (!card?.diagnostics?.length || !card.selectedDiagnostic) {
+      return '<section class="grid-diagnostics" data-grid-diagnostics hidden></section>';
+    }
+    const selected = card.selectedDiagnostic;
+    const options = card.diagnostics.map((diagnostic) => `<option value="${escapeHtml(diagnostic.marginPct)}"${diagnostic === selected ? ' selected' : ''}>${escapeHtml(diagnostic.marginText)}</option>`).join('');
+    return `<section class="grid-diagnostics" data-grid-diagnostics aria-labelledby="grid-diagnostics-title">
+      <div class="grid-diagnostics-heading">
+        <div>
+          <h3 id="grid-diagnostics-title">Chi tiết các mức đã thử · ${escapeHtml(card.periodDays)} ngày</h3>
+          <p class="grid-diagnostics-intro">Các tỷ suất tính trên vốn đầu mỗi nửa kỳ. Vị thế còn giữ được tính theo giá đóng cuối nửa kỳ.</p>
+        </div>
+        <label class="grid-diagnostics-control">Biên đã chọn
+          <select data-grid-diagnostic-select aria-label="Chọn biên để xem chẩn đoán">${options}</select>
+        </label>
+      </div>
+      <div data-grid-diagnostic-content>
+        <p class="grid-diagnostics-explanation" data-grid-diagnostic-explanation>${escapeHtml(diagnosticFailureText(selected, card.detailText))}</p>
+        <div class="grid-diagnostics-halves" data-grid-diagnostics-halves>
+          ${diagnosticHalfHtml('Nửa đầu', selected.first)}
+          ${diagnosticHalfHtml('Nửa sau', selected.second)}
+        </div>
+      </div>
+    </section>`;
   }
 
   function renderHtml(model) {
@@ -157,6 +259,7 @@
       : '';
     return `<section class="grid-result-ui" aria-label="Kết quả mô phỏng biên lưới">
       <div class="grid-result-cards">${cards.map((card) => cardHtml(card, selected)).join('')}</div>
+      <div data-grid-diagnostics-host>${diagnosticsHtml(cards.find((card) => card.periodDays === selected))}</div>
       <section class="grid-result-reason" aria-labelledby="grid-result-reason-title">
         <h3 id="grid-result-reason-title">Kết quả kỳ 30 ngày</h3>
         <p data-grid-reason>${escapeHtml(reason)}</p>
@@ -263,9 +366,30 @@
         cardButton.classList.toggle('is-selected', active);
         cardButton.setAttribute('aria-pressed', String(active));
       });
+      const diagnosticsHost = element.querySelector('[data-grid-diagnostics-host]');
+      if (diagnosticsHost) {
+        diagnosticsHost.innerHTML = diagnosticsHtml(current);
+        bindDiagnosticSelector();
+      }
       const panel = element.querySelector('[data-grid-panel]');
       if (panel && !panel.hidden) drawEquityCurve(element.querySelector('[data-grid-canvas]'), current?.equityCurve);
     };
+    const bindDiagnosticSelector = () => {
+      const selector = element.querySelector('[data-grid-diagnostic-select]');
+      if (!selector) return;
+      selector.addEventListener('change', () => {
+        const current = selectedCard();
+        const diagnostic = current?.diagnostics.find((item) => item.marginPct === Number(selector.value));
+        if (!diagnostic) return;
+        current.selectedDiagnostic = diagnostic;
+        const diagnosticsHost = element.querySelector('[data-grid-diagnostics-host]');
+        const explanation = diagnosticsHost?.querySelector('[data-grid-diagnostic-explanation]');
+        const halves = diagnosticsHost?.querySelector('[data-grid-diagnostics-halves]');
+        if (explanation) explanation.textContent = diagnosticFailureText(diagnostic, current.detailText);
+        if (halves) halves.innerHTML = `${diagnosticHalfHtml('Nửa đầu', diagnostic.first)}${diagnosticHalfHtml('Nửa sau', diagnostic.second)}`;
+      });
+    };
+    bindDiagnosticSelector();
     cards().forEach((button) => button.addEventListener('click', () => updateSelection(button.dataset.gridPeriod)));
     const toggle = element.querySelector('[data-grid-toggle]');
     if (toggle) {

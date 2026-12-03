@@ -224,8 +224,8 @@ function drawStackedPct(canvas) {
   });
 
   drawLegend(ctx, padL, 10, [
-    { color: COLORS.red, label: 'Tỷ lệ % giảm trong (giảm+hồi)' },
-    { color: COLORS.green, label: 'Tỷ lệ % hồi trong (giảm+hồi)' },
+    { color: COLORS.red, label: 'Phần giảm (%)' },
+    { color: COLORS.green, label: 'Phần hồi (%)' },
   ]);
 }
 
@@ -247,23 +247,16 @@ function drawCombo(canvas) {
     return run;
   });
 
-  const maxPnL = Math.max(...traces.map((t) => t.pnl));
-  const minPnL = Math.min(...traces.map((t) => t.pnl));
-  const posRange = Math.max(maxPnL, 0);
-  const negRange = Math.max(-minPnL, 0);
-  const barSpan = posRange + negRange || 1;
-
-  const maxCum = Math.max(...cumulative);
-  const minCum = Math.min(...cumulative);
-  const cumSpan = Math.max(maxCum - minCum, 1);
-
+  const low = Math.min(0, ...cumulative, ...traces.map(t => t.pnl));
+  const high = Math.max(0, ...cumulative, ...traces.map(t => t.pnl));
+  const y = value => padT + (high - value) / (high - low || 1) * chartH;
   const slot = chartW / traces.length;
   const barW = Math.max(3, Math.min(16, slot * 0.45));
-  const zeroBarY = padT + chartH * (negRange / barSpan);
+  const zeroBarY = y(0);
 
   traces.forEach((t, index) => {
     const cx = padL + index * slot + slot / 2;
-    const h = (Math.abs(t.pnl) / barSpan) * chartH;
+    const h = Math.abs(y(t.pnl) - zeroBarY);
     if (t.pnl >= 0) {
       ctx.fillStyle = 'rgba(85, 214, 146, 0.55)';
       ctx.fillRect(cx - barW / 2, zeroBarY - h, barW, h);
@@ -285,7 +278,7 @@ function drawCombo(canvas) {
   traces.forEach((_, index) => {
     const cx = padL + index * slot + slot / 2;
     const cum = cumulative[index];
-    const ny = padT + chartH - ((cum - minCum) / cumSpan) * chartH;
+    const ny = y(cum);
     if (index === 0) {
       ctx.moveTo(cx, ny);
     } else {

@@ -4,6 +4,8 @@
 
 Công cụ tiếng Việt để mô phỏng DCA, so sánh biên lưới và theo dõi biến động các hợp đồng USDT-SWAP. Trình duyệt tải dữ liệu công khai trực tiếp từ OKX. Không cần tài khoản, API key hoặc máy chủ ứng dụng.
 
+[Hướng dẫn từng chức năng và cách đọc kết quả](docs/chuc-nang.md)
+
 | Công cụ | Dữ liệu và cách sử dụng |
 | --- | --- |
 | [DCA](https://timtini.github.io/OKX-DCA/#dca) | Chọn cặp, khung nến, số ngày và hướng Long/Short. Bấm **Kiểm tra lịch sử** để xem các chu kỳ và bảng lệnh minh họa theo giá mới nhất. |
@@ -34,5 +36,5 @@ Biểu đồ giá sử dụng TradingView Lightweight Charts™. Giấy phép v�
 Chạy các bài kiểm tra trực tiếp bằng Node.js từ thư mục gốc.
 
 ```sh
-node --test tests/test_browser_engine.cjs tests/test_grid_margin_ui.cjs tests/test_volatility_scanner.cjs
+node --test tests/test_browser_engine.cjs tests/test_grid_margin_ui.cjs tests/test_volatility_scanner.cjs tests/test_demo.cjs
 ```

@@ -158,7 +158,7 @@
     return `<section class="grid-result-ui" aria-label="Kết quả mô phỏng biên lưới">
       <div class="grid-result-cards">${cards.map((card) => cardHtml(card, selected)).join('')}</div>
       <section class="grid-result-reason" aria-labelledby="grid-result-reason-title">
-        <h3 id="grid-result-reason-title">Vì sao chọn mức này?</h3>
+        <h3 id="grid-result-reason-title">Kết quả kỳ 30 ngày</h3>
         <p data-grid-reason>${escapeHtml(reason)}</p>
       </section>
       <p class="grid-result-okx" data-grid-okx${showOkx ? '' : ' hidden'}>${escapeHtml(okxAction)}</p>
@@ -184,10 +184,6 @@
     const cssWidth = Number(canvas.clientWidth) || Number(canvas.width) || 640;
     const cssHeight = Number(canvas.clientHeight) || Number(canvas.height) || 240;
     const dpr = Number(globalThis.devicePixelRatio) > 0 ? Number(globalThis.devicePixelRatio) : 1;
-    if (canvas.style) {
-      canvas.style.width = `${cssWidth}px`;
-      canvas.style.height = `${cssHeight}px`;
-    }
     canvas.width = Math.round(cssWidth * dpr);
     canvas.height = Math.round(cssHeight * dpr);
     if (typeof context.setTransform === 'function') {
@@ -246,6 +242,11 @@
       ? document.querySelector(target)
       : target;
     if (!element) return null;
+    const previousResizeObserver = element.__gridMarginResizeObserver;
+    if (previousResizeObserver && typeof previousResizeObserver.disconnect === 'function') {
+      previousResizeObserver.disconnect();
+    }
+    element.__gridMarginResizeObserver = null;
     const model = buildViewModel(payload);
     element.innerHTML = renderHtml(model);
     const reasonNode = element.querySelector('[data-grid-reason]');
@@ -276,6 +277,17 @@
         toggle.setAttribute('aria-expanded', String(opening));
         if (opening) drawEquityCurve(element.querySelector('[data-grid-canvas]'), selectedCard()?.equityCurve);
       });
+    }
+    const panel = element.querySelector('[data-grid-panel]');
+    const ResizeObserverCtor = typeof globalThis.ResizeObserver === 'function'
+      ? globalThis.ResizeObserver
+      : null;
+    if (panel && ResizeObserverCtor) {
+      const resizeObserver = new ResizeObserverCtor(() => {
+        if (!panel.hidden) drawEquityCurve(element.querySelector('[data-grid-canvas]'), selectedCard()?.equityCurve);
+      });
+      resizeObserver.observe(panel);
+      element.__gridMarginResizeObserver = resizeObserver;
     }
     return model;
   }

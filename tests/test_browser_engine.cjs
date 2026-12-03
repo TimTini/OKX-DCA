@@ -113,6 +113,30 @@ function seededBoundsCheck() {
   assert.ok(grid.total_fees >= 0);
 }
 
+function candleBoundaryChecks() {
+  const rows = [
+    [1700003600000, '100', '101', '99', '100', '1', '1', '1', '0'],
+    [1700000000000, '100', '101', '99', '100', '1', '1', '1', '1'],
+  ];
+  const bars = engine.parseOkxCandleRows(rows);
+  assert.equal(bars.length, 2);
+  assert.equal(bars.at(-1).confirm, false, 'confirm=0 remains explicit and is not silently confirmed');
+  const template = engine.buildTemplate(dcaConfig('Long'));
+  assert.equal(engine.runBacktestOnBars(bars, template, 0, 0, true).bars, 2);
+  assert.throws(() => engine.parseOkxCandleRows([
+    [1700000000000, '100', null, '99', '100', '1', '1', '1', '1'],
+  ]), /invalid OHLC|non-finite/);
+  assert.throws(() => engine.parseOkxCandleRows([null]), /invalid shape/);
+  assert.throws(() => engine.parseOkxCandleRows(null), /array/);
+  assert.throws(() => engine.parseOkxCandleRows([[null, '100', '101', '99', '100', '1']]), /timestamp/);
+  assert.throws(() => engine.buildTemplate({ ...dcaConfig('Long'), tp_pct: 1e-20 }), /tp_pct/);
+  assert.throws(() => engine.buildTemplate({ ...dcaConfig('Long', 1), price_step_pct: 1e-20 }), /price_step_pct/);
+  assert.doesNotThrow(() => engine.buildTemplate({ ...dcaConfig('Long'), tp_pct: 150 }));
+  assert.doesNotThrow(() => engine.buildTemplate({ ...dcaConfig('Short', 1), price_step_pct: 150 }));
+  assert.doesNotThrow(() => engine.buildTemplate({ ...dcaConfig('Long', 1), tp_pct: 0.00001 }));
+  assert.throws(() => engine.buildTemplate({ ...dcaConfig('Short'), tp_pct: 100 }));
+}
+
 function invalidParametersAndFlatGrid() {
   assert.throws(() => engine.buildTemplate({ ...dcaConfig('Long'), max_safety_orders: 1.5 }));
   assert.throws(() => engine.buildTemplate({ ...dcaConfig('Long', 1), price_step_pct: 100 }));
@@ -126,6 +150,7 @@ function invalidParametersAndFlatGrid() {
 }
 
 invalidParametersAndFlatGrid();
+candleBoundaryChecks();
 handMathChecks();
 seededBoundsCheck();
 console.log('OK browser engine hand math + seeded bounds');

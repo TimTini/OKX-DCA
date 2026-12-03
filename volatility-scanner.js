@@ -16,6 +16,7 @@
   const HEARTBEAT_INTERVAL_MS = 10_000;
   const PING_AFTER_IDLE_MS = 20_000;
   const RECONNECT_AFTER_IDLE_MS = 35_000;
+  const OBSERVATION_GAP_RESET_MS = 35_000;
   const WARMUP_BAR = '1s';
   const WARMUP_MAX_LIMIT = 300;
   // OKX public REST dễ 429 nếu fan-out mạnh; giữ hẹp + tối đa 4 retry rồi bỏ symbol.
@@ -30,6 +31,9 @@
     generation: 0,
     socket: null,
     samplesBySymbol: new Map(),
+    observationStartBySymbol: new Map(),
+    lastSampleTsBySymbol: new Map(),
+    windowSeconds: 1,
     symbols: [],
     subscribedCount: 0,
     lastMessageAt: 0,
@@ -83,7 +87,11 @@
       qs('volatilityThreshold').value = String(config.thresholdPct);
       qs('volatilityWindow').value = String(config.windowSeconds);
     } catch (_error) {
-      localStorage.removeItem(STORAGE_KEY);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (_storageError) {
+        // Storage can be unavailable in privacy mode; defaults remain usable.
+      }
     }
   }
 
@@ -145,6 +153,8 @@
     clearTimers();
     closeSocket();
     state.samplesBySymbol.clear();
+    state.observationStartBySymbol.clear();
+    state.lastSampleTsBySymbol.clear();
     state.symbols = [];
     state.subscribedCount = 0;
     state.lastTickerAt = 0;
@@ -198,6 +208,8 @@
         state.samplesBySymbol.set(symbol, recent);
       } else {
         state.samplesBySymbol.delete(symbol);
+        state.observationStartBySymbol.delete(symbol);
+        state.lastSampleTsBySymbol.delete(symbol);
       }
     }
   }
@@ -225,7 +237,13 @@
 
     const nowMs = Date.now();
     pruneStoredSamples(config, nowMs);
-    const ranked = core.rankRecentSymbols(state.samplesBySymbol, config, nowMs);
+    const ranked = core.rankRecentSymbols(
+      state.samplesBySymbol,
+      config,
+      nowMs,
+      state.observationStartBySymbol,
+      true,
+    );
     const rows = ranked.slice(0, MAX_ROWS);
     const trackedCount = ranked.trackedCount ?? state.samplesBySymbol.size;
 
@@ -277,6 +295,21 @@
   function ingestTicker(symbol, ticker) {
     const sample = core.tickerToSample(ticker);
     if (!sample || !symbol) return;
+    const previousTs = state.lastSampleTsBySymbol.get(symbol);
+    const gapResetMs = Math.max(
+      OBSERVATION_GAP_RESET_MS,
+      Math.max(1, Number(state.windowSeconds) || 1) * 1_000,
+    );
+    if (Number.isFinite(previousTs) && sample.ts - previousTs > gapResetMs) {
+      state.observationStartBySymbol.set(symbol, sample.ts);
+    } else if (!state.observationStartBySymbol.has(symbol)) {
+      state.observationStartBySymbol.set(symbol, sample.ts);
+    } else if (sample.ts < state.observationStartBySymbol.get(symbol)) {
+      state.observationStartBySymbol.set(symbol, sample.ts);
+    }
+    if (!Number.isFinite(previousTs) || sample.ts > previousTs) {
+      state.lastSampleTsBySymbol.set(symbol, sample.ts);
+    }
     const samples = state.samplesBySymbol.get(symbol) || [];
     const last = samples[samples.length - 1];
     if (last && last.price === sample.price) {
@@ -291,7 +324,8 @@
     state.lastTickerAt = Date.now();
   }
 
-  function handleSocketMessage(event) {
+  function handleSocketMessage(event, generation, socket) {
+    if (!state.running || generation !== state.generation || state.socket !== socket) return;
     state.lastMessageAt = Date.now();
     if (event.data === 'pong') return;
     let payload;
@@ -347,12 +381,19 @@
       setConnectionStatus('Đã kết nối. Đang đăng ký và chờ tick giá…', 'success');
       subscribeInBatches(socket, generation);
     };
-    socket.onmessage = handleSocketMessage;
+    socket.onmessage = (event) => handleSocketMessage(event, generation, socket);
     socket.onerror = () => {
+      if (!state.running || generation !== state.generation || state.socket !== socket) return;
       setConnectionStatus('Kết nối WebSocket gặp lỗi.', 'error');
     };
     socket.onclose = () => {
-      if (state.socket === socket) state.socket = null;
+      if (state.socket !== socket) return;
+      state.socket = null;
+      state.samplesBySymbol.clear();
+      // A reconnect starts a new observation session; discard old samples so
+      // a disconnected stream cannot fall back to stale elapsed coverage.
+      state.observationStartBySymbol.clear();
+      state.lastSampleTsBySymbol.clear();
       scheduleReconnect(generation);
     };
   }
@@ -386,6 +427,15 @@
     const merged = core.mergeCandleCloses(existing, closes);
     if (!merged.length) return false;
     state.samplesBySymbol.set(symbol, merged);
+    const firstTs = merged[0]?.ts;
+    if (Number.isFinite(firstTs)) {
+      const currentStart = state.observationStartBySymbol.get(symbol);
+      if (!Number.isFinite(currentStart) || firstTs < currentStart) {
+        state.observationStartBySymbol.set(symbol, firstTs);
+      }
+      const lastTs = merged[merged.length - 1]?.ts;
+      if (Number.isFinite(lastTs)) state.lastSampleTsBySymbol.set(symbol, lastTs);
+    }
     return true;
   }
 
@@ -579,7 +629,10 @@
     state.running = true;
     state.generation += 1;
     const generation = state.generation;
+    state.windowSeconds = config.windowSeconds;
     state.samplesBySymbol.clear();
+    state.observationStartBySymbol.clear();
+    state.lastSampleTsBySymbol.clear();
     state.lastTickerAt = 0;
     updateToggleButton();
     updateWarmupProgress({
@@ -590,8 +643,9 @@
     });
 
     try {
-      state.symbols = await loadSymbols();
+      const symbols = await loadSymbols();
       if (!state.running || generation !== state.generation) return;
+      state.symbols = symbols;
       updateWarmupProgress({
         done: 0,
         total: state.symbols.length,
@@ -606,6 +660,7 @@
       connectSocket(generation);
       startCandleWarmup(generation, config);
     } catch (error) {
+      if (!state.running || generation !== state.generation) return;
       stopScanner(`Không thể bắt đầu: ${error.message || String(error)}`);
       qs('volatilityConnection').dataset.tone = 'error';
     }

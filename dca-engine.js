@@ -189,8 +189,10 @@
     if (!Number.isInteger(Number(maxSo)) || Number(maxSo) < 0 || Number(maxSo) > MAX_SAFETY_ORDERS) {
       throw new Error(`max_safety_orders must be an integer from 0 to ${MAX_SAFETY_ORDERS}`);
     }
-    if (directionNorm === 'short' && tpPct >= 100) throw new Error('Mức chốt lời Short phải nhỏ hơn 100%.');
+    if (directionNorm === 'short' && numericArgs[3] >= 100) throw new Error('Mức chốt lời Short phải nhỏ hơn 100%.');
     const sign = directionNorm === 'long' ? -1 : 1;
+    if (maxSo > 0 && 1 + sign * numericArgs[1] / 100 === 1) throw new Error('price_step_pct quá nhỏ để phân biệt các mức giá.');
+    if (1 - sign * numericArgs[3] / 100 === 1) throw new Error('tp_pct quá nhỏ để phân biệt giá chốt lời.');
     const cumulativeSteps = cumulativeStepPercents(initialStepPct, stepMultiplier, maxSo);
     const safetyAmounts = okxSafetyAmounts(so1Amount, amountMult, maxSo);
     const rows = [];
@@ -1837,19 +1839,31 @@
 
   function parseOkxCandleRows(rows) {
     const candles = [];
-    if (!Array.isArray(rows)) return candles;
+    if (!Array.isArray(rows)) throw new Error('OKX candles data must be an array');
     for (let index = rows.length - 1; index >= 0; index -= 1) {
       const row = rows[index];
-      if (!Array.isArray(row) || row.length < 6) continue;
+      if (!Array.isArray(row) || row.length < 6) throw new Error('OKX candle has invalid shape');
+      if (row[0] === null || row[0] === undefined || row[0] === '') throw new Error('OKX candle has an invalid timestamp');
       const ts = Math.trunc(Number(row[0]));
-      if (!Number.isFinite(ts)) continue;
+      const open = Number(row[1]);
+      const high = Number(row[2]);
+      const low = Number(row[3]);
+      const close = Number(row[4]);
+      const volume = row[5] === null || row[5] === undefined || row[5] === '' ? 0 : Number(row[5]);
+      if (!Number.isFinite(ts) || !Number.isFinite(open) || !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) || !Number.isFinite(volume)) {
+        throw new Error(`OKX candle ${index} has non-finite values`);
+      }
+      if (open <= 0 || high <= 0 || low <= 0 || close <= 0 || high < Math.max(open, close) || low > Math.min(open, close) || high < low) {
+        throw new Error(`OKX candle ${index} has invalid OHLC bounds`);
+      }
       candles.push({
         ts,
-        open: Number(row[1]),
-        high: Number(row[2]),
-        low: Number(row[3]),
-        close: Number(row[4]),
-        volume: row[5] === null || row[5] === undefined || row[5] === '' ? 0 : Number(row[5]),
+        open,
+        high,
+        low,
+        close,
+        volume,
+        confirm: row[8] === undefined || row[8] === null || row[8] === '' ? true : String(row[8]) === '1',
       });
     }
     return candles;

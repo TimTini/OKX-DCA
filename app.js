@@ -20,6 +20,7 @@ const OKX_FETCH_MAX_ATTEMPTS = 4;
 const OKX_FETCH_RETRY_DELAY_MS = 900;
 const OKX_HISTORY_PAGE_LIMIT = 300;
 const OKX_CLIENT_CACHE_TTL_MS = 60_000;
+const MIN_DCA_PCT = 0.0001;
 const OKX_BAR_BY_TIMEFRAME = Object.freeze({
   '1m': '1m',
   '3m': '3m',
@@ -450,11 +451,15 @@ function formatPrice(value) {
   return formatNumber(numberValue, 8);
 }
 
-function setStatus(message) {
-  const statusNode = qs('status');
-  if (statusNode) {
-    statusNode.textContent = message;
-  }
+const toolStatuses = {
+  dca: 'Đang tải danh sách cặp…',
+  'grid-margin': 'Chọn cặp giao dịch rồi bấm Phân tích biên lưới.',
+  volatility: 'Nhập bước giá và cửa sổ thời gian rồi bấm Bắt đầu quét.',
+};
+
+function setStatus(message, pageId = 'dca') {
+  toolStatuses[pageId] = message;
+  if (currentToolPageId() === pageId) qs('status').textContent = message;
 }
 
 function setBusy(isBusy, message) {
@@ -489,6 +494,14 @@ function readNonNegativeInteger(inputId, label) {
   const value = Number(qs(inputId).value);
   if (!Number.isInteger(value) || value < 0 || value > 1000) {
     throw new Error(`${label} phải là số nguyên từ 0 đến 1000.`);
+  }
+  return value;
+}
+
+function readDcaPercent(inputId, label) {
+  const value = readPositiveNumber(inputId, label);
+  if (value < MIN_DCA_PCT) {
+    throw new Error(label + ' phải từ ' + MIN_DCA_PCT + ' trở lên.');
   }
   return value;
 }
@@ -714,8 +727,8 @@ function currentPayload() {
     days: readPositiveNumber('days', 'Số ngày lịch sử'),
     direction: qs('direction').value,
     entry_price: oldestLoadedPrice(),
-    price_step_pct: readPositiveNumber('priceStepPct', 'Bước giá %'),
-    tp_pct: readPositiveNumber('tpPct', 'Mức chốt lời (%)'),
+    price_step_pct: readDcaPercent('priceStepPct', 'Bước giá %'),
+    tp_pct: readDcaPercent('tpPct', 'Mức chốt lời (%)'),
     max_safety_orders: readNonNegativeInteger('maxSafetyOrders', 'Lệnh an toàn tối đa'),
     amount_mult: readPositiveNumber('amountMult', 'Hệ số nhân khối lượng'),
     step_mult: readPositiveNumber('stepMult', 'Hệ số nhân bước giá'),
@@ -2223,7 +2236,7 @@ function bindCycleChartNavigation() {
         const vp = state.cycleChartViewport;
         const factor = clampNumberLoose(dist / p.dist0, 0.25, 4);
         const minSpan = Math.min(MIN_CYCLE_VIEW_SPAN, traces.length);
-        let newSpan = clampNumberLoose(p.span0 * factor, minSpan, traces.length);
+        let newSpan = clampNumberLoose(p.span0 / factor, minSpan, traces.length);
         let newLeft = p.pivot - p.ratio * newSpan;
         let newRight = newLeft + newSpan;
         vp.left = newLeft;
@@ -2701,6 +2714,7 @@ async function loadMarketBars(symbol, timeframe, days) {
   const bars = sliceBarsByDays(fetched, capped.days);
   if (bars.length < 2) throw new Error('Không đủ nến để tính toán.');
   if (bars.length < barsNeeded - 1) warnings.push(`OKX chỉ trả về ${bars.length}/${barsNeeded} nến cho khoảng đã chọn.`);
+  if (bars[bars.length - 1]?.confirm === false) warnings.push('Nến cuối đang hình thành và có thể thay đổi; kết quả chưa được xác nhận cho nến này.');
   return { bars, days_effective: capped.days, warnings };
 }
 
@@ -2890,9 +2904,7 @@ async function bootstrap() {
       setStatus(`App sẵn sàng một phần. ${bootWarnings.join(' | ')}`);
       return;
     }
-    if (currentToolPageId() === 'dca') {
-      setStatus('App đã sẵn sàng. Chọn cặp giao dịch, tải dữ liệu rồi bấm Kiểm tra lịch sử.');
-    }
+    setStatus('Chọn cặp giao dịch rồi bấm Kiểm tra lịch sử.');
   } catch (error) {
     setStatus(error.message || String(error));
   }
@@ -2904,6 +2916,7 @@ function currentToolPageId() {
 }
 
 function showToolPage(pageId) {
+  qs('status').textContent = toolStatuses[pageId];
   document.querySelectorAll('[data-tool-page]').forEach((section) => {
     section.hidden = section.dataset.toolPage !== pageId;
   });
@@ -2916,6 +2929,11 @@ function showToolPage(pageId) {
       link.removeAttribute('aria-current');
     }
   });
+  if (pageId === 'dca' && state.priceChart.chart) {
+    resizePriceChart();
+    drawCycleChart();
+    drawPreviewChart(state.previewRows);
+  }
   const title = qs('appTitle');
   const subtitle = qs('appSubtitle');
   if (!title || !subtitle) return;
@@ -2935,23 +2953,8 @@ function renderGridSymbolMeta(symbol) {
   const meta = qs('gridSymbolMeta');
   if (!meta) return;
   meta.textContent = symbol
-    ? `Đang phân tích ${symbol}.`
+    ? `Cặp đã chọn: ${symbol}.`
     : 'Chưa chọn cặp giao dịch.';
-}
-
-function startGridMarginProgress() {
-  const messages = [
-    'Đang lấy dữ liệu thị trường...',
-    'Đang thử các mức biên lưới...',
-    'Đang so sánh kết quả...',
-  ];
-  let index = 0;
-  setStatus(messages[index]);
-  const timer = window.setInterval(() => {
-    index = Math.min(index + 1, messages.length - 1);
-    setStatus(messages[index]);
-  }, 900);
-  return () => window.clearInterval(timer);
 }
 
 function resetGridMarginResult(message) {
@@ -2961,59 +2964,40 @@ function resetGridMarginResult(message) {
   result.textContent = message;
 }
 
+let gridInputRevision = 0;
+
 async function runGridMargin() {
-  const symbol = qs('gridSymbol')?.value.trim();
+  const input = qs('gridSymbol');
+  const symbol = input.value.trim().toUpperCase();
+  input.value = symbol;
   if (!symbol) throw new Error('Hãy chọn cặp giao dịch.');
+  if (!/^[^\s/]+-USDT-SWAP$/u.test(symbol)) throw new Error('Hãy chọn hợp đồng USDT-SWAP từ danh sách.');
   if (!window.GridMarginUi) throw new Error('Không thể mở phần kết quả. Hãy tải lại trang.');
 
+  const revision = gridInputRevision;
+  const button = qs('gridMarginBtn');
   renderGridSymbolMeta(symbol);
   resetGridMarginResult('Đang lấy dữ liệu thị trường...');
-  const stopProgress = startGridMarginProgress();
-  const button = qs('gridMarginBtn');
-  if (button) button.disabled = true;
-
+  setStatus('Đang tải nến và so sánh ba kỳ…', 'grid-margin');
+  button.disabled = true;
   try {
     const loaded = await loadMarketBars(symbol, '1h', 90);
+    if (revision !== gridInputRevision) return;
     const engine = window.OkxDcaEngine;
-    if (qs('gridSymbol').value.trim() !== symbol) throw new Error('Cặp giao dịch đã thay đổi. Hãy phân tích lại.');
     engine.validateGridMarginMarketBars(loaded.bars);
     const payload = {
-      symbol,
-      timeframe: '1h',
-      periods: engine.compareGridMarginPeriods(loaded.bars),
-      bars_loaded: loaded.bars.length,
-      warnings: loaded.warnings,
+      symbol, timeframe: '1h', periods: engine.compareGridMarginPeriods(loaded.bars),
+      bars_loaded: loaded.bars.length, warnings: loaded.warnings,
     };
     const result = qs('gridMarginResult');
-    result?.classList.remove('empty-state');
+    result.classList.remove('empty-state');
     window.GridMarginUi.mount(result, payload);
-    setStatus(`Đã phân tích biên lưới cho ${symbol}.`);
+    const note = loaded.warnings.length ? ' ' + loaded.warnings.join(' ') : '';
+    setStatus(`Đã phân tích biên lưới cho ${symbol}.${note}`, 'grid-margin');
   } catch (error) {
-    resetGridMarginResult(gridMarginErrorMessage(error));
-    throw error;
+    if (revision === gridInputRevision) throw error;
   } finally {
-    stopProgress();
-    if (button) button.disabled = false;
-  }
-}
-
-function gridMarginErrorMessage(error) {
-  const message = String(error?.message || '').trim();
-  const safeMessages = [
-    'Hãy chọn cặp giao dịch.',
-    'Không thể mở phần kết quả. Hãy tải lại trang.',
-    'Không kết nối được máy chủ. Vui lòng kiểm tra app đang chạy.',
-    'Chức năng này chưa sẵn sàng. Vui lòng thử lại sau.',
-    'Không xử lý được yêu cầu. Vui lòng thử lại sau.',
-    'Không lấy được dữ liệu thị trường. Hãy thử lại.',
-  ];
-  if (safeMessages.includes(message)) return message;
-  return 'Không thể phân tích biên lưới lúc này. Vui lòng thử lại sau.';
-}
-
-function setToolReadyStatus(pageId) {
-  if (pageId === 'volatility') {
-    setStatus('Mở Quét biến động, nhập ngưỡng và số giây rồi bấm Bắt đầu quét.');
+    button.disabled = false;
   }
 }
 
@@ -3021,33 +3005,22 @@ function bindGridMarginEvents() {
   window.addEventListener('hashchange', () => {
     const pageId = currentToolPageId();
     showToolPage(pageId);
-    setToolReadyStatus(pageId);
   });
   qs('gridMarginBtn')?.addEventListener('click', () => {
     runGridMargin().catch((error) => {
-      const message = gridMarginErrorMessage(error);
+      const message = error.message || 'Không thể phân tích biên lưới.';
       resetGridMarginResult(message);
-      setStatus(message);
+      setStatus(message, 'grid-margin');
     });
   });
   qs('gridSymbol')?.addEventListener('input', (event) => {
-    renderGridSymbolMeta(event.target.value.trim());
+    gridInputRevision += 1;
+    renderGridSymbolMeta(event.target.value.trim().toUpperCase());
+    resetGridMarginResult('Chọn cặp giao dịch rồi bấm Phân tích biên lưới.');
+    setStatus('Chọn cặp giao dịch rồi bấm Phân tích biên lưới.', 'grid-margin');
   });
 }
 
-async function bootstrapGridMarginUi() {
-  const pageId = currentToolPageId();
-  showToolPage(pageId);
-  bindGridMarginEvents();
-  if (pageId === 'grid-margin') {
-    setStatus('Chọn cặp giao dịch rồi bấm Phân tích biên lưới.');
-  } else {
-    setToolReadyStatus(pageId);
-  }
-}
-
-bootstrap().finally(() => {
-  bootstrapGridMarginUi().catch((error) => {
-    setStatus(`Không khởi động được trang biên lưới: ${error.message || String(error)}`);
-  });
-});
+showToolPage(currentToolPageId());
+bindGridMarginEvents();
+bootstrap();

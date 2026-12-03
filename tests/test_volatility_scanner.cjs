@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const {
   analyzeSamples,
   buildTickerSubscription,
+  countPmLegs,
   formatScannerPrice,
   formatWindowCoverage,
   mergeCandleCloses,
@@ -40,7 +41,14 @@ function makeScannerElement(value = '') {
   };
 }
 
-async function runScannerWarmupFixture({ symbols, windowSeconds, stopOnFirstCandleAttempt = false }) {
+async function runScannerWarmupFixture({
+  symbols,
+  windowSeconds,
+  stopOnFirstCandleAttempt = false,
+  exerciseStaleReconnect = false,
+  exerciseLiveCoverage = false,
+  disableWarmup = false,
+}) {
   const elementIds = [
     'volatilityThreshold',
     'volatilityWindow',
@@ -57,7 +65,9 @@ async function runScannerWarmupFixture({ symbols, windowSeconds, stopOnFirstCand
   elements.get('volatilityWindow').value = String(windowSeconds);
 
   const timers = new Map();
+  const intervalCallbacks = [];
   let timerId = 0;
+  let nowMs = 1_000_000;
   const setTimeoutFake = (callback) => {
     const id = ++timerId;
     timers.set(id, callback);
@@ -107,6 +117,7 @@ async function runScannerWarmupFixture({ symbols, windowSeconds, stopOnFirstCand
       ok: true,
       status: 200,
       async json() {
+        if (disableWarmup) return { code: '0', data: [] };
         return {
           code: '0',
           data: [
@@ -177,8 +188,12 @@ async function runScannerWarmupFixture({ symbols, windowSeconds, stopOnFirstCand
     URL,
     setTimeout: setTimeoutFake,
     clearTimeout: clearTimeoutFake,
-    setInterval() { return 1; },
+    setInterval(callback) {
+      intervalCallbacks.push(callback);
+      return intervalCallbacks.length;
+    },
     clearInterval() {},
+    Date: { now: () => nowMs },
     queueMicrotask,
     console,
   };
@@ -189,6 +204,51 @@ async function runScannerWarmupFixture({ symbols, windowSeconds, stopOnFirstCand
   for (let iteration = 0; iteration < 30; iteration += 1) {
     await flushTimers();
     if (candleCalls.length >= 5 && elements.get('volatilityWarmupText').textContent.includes('2/2')) break;
+  }
+  if (exerciseStaleReconnect) {
+    const firstSocket = websocketInstances[0];
+    firstSocket.onclose();
+    await flushTimers();
+    const socketsAfterReconnect = websocketInstances.length;
+    const statusBeforeStaleError = elements.get('volatilityConnection').textContent;
+    firstSocket.onerror();
+    const statusAfterStaleError = elements.get('volatilityConnection').textContent;
+    firstSocket.onclose();
+    await flushTimers();
+    return {
+      candleCalls,
+      status: elements.get('volatilityConnection').textContent,
+      warmup: elements.get('volatilityWarmupText').textContent,
+      websocketInstances,
+      socketsAfterReconnect,
+      statusBeforeStaleError,
+      statusAfterStaleError,
+      socketsAfterStaleClose: websocketInstances.length,
+    };
+  }
+  if (exerciseLiveCoverage) {
+    const socket = websocketInstances[0];
+    const render = intervalCallbacks[0];
+    const symbol = symbols[0];
+    const baseNow = nowMs;
+    const emitTicker = (ts, price) => {
+      nowMs = ts;
+      socket.onmessage({
+        data: JSON.stringify({
+          arg: { channel: 'tickers', instId: symbol },
+          data: [{ ts: String(ts), last: String(price), bidPx: String(price), askPx: String(price) }],
+        }),
+      });
+      render();
+    };
+    for (let second = 0; second <= 10; second += 1) {
+      emitTicker(baseNow + second * 1_000, second % 2 ? 101 : 100);
+    }
+    emitTicker(baseNow + 10_100, 101);
+    return {
+      coverage: elements.get('volatilityResults').innerHTML,
+      warmup: elements.get('volatilityWarmupText').textContent,
+    };
   }
   return {
     candleCalls,
@@ -279,6 +339,13 @@ test('positive threshold qualifies by ±step legs not high-low alone', () => {
   assert.equal(withLegs.ready, false);
 });
 
+test('decimal step boundaries count exact 0.1% moves in both directions', () => {
+  assert.equal(countPmLegs([100, 100.1], 0.1), 1);
+  assert.equal(countPmLegs([100, 99.9], 0.1), 1);
+  assert.equal(countPmLegs([100, 100.099999], 0.1), 0);
+  assert.equal(countPmLegs([100, 99.900001], 0.1), 0);
+});
+
 test('ready requires sample span covering the full window', () => {
   const short = analyzeSamples(
     [
@@ -309,15 +376,58 @@ test('ready requires sample span covering the full window', () => {
   // 300 nến 1s → gap first/last = 299s; vẫn đủ cửa sổ 300s (cộng 1 chu kỳ bar).
   const candleLike = analyzeSamples(
     [
-      { ts: 0, price: 100 },
-      { ts: 150_000, price: 101 },
-      { ts: 299_000, price: 99 },
+      { ts: 0, price: 100, source: 'candle' },
+      { ts: 150_000, price: 101, source: 'candle' },
+      { ts: 299_000, price: 99, source: 'candle' },
     ],
     { thresholdPct: 1, windowSeconds: 300 },
     299_000,
   );
   assert.equal(candleLike.ready, true);
   assert.equal(candleLike.sampleSpanMs, 299_000);
+
+  const liveShort = analyzeSamples(
+    [
+      { ts: 0, price: 100 },
+      { ts: 299_000, price: 99 },
+    ],
+    { thresholdPct: 1, windowSeconds: 300 },
+    299_000,
+  );
+  assert.equal(liveShort.ready, false);
+});
+
+test('ready uses elapsed observation while coverage exposes gaps after pruning', () => {
+  const gapped = analyzeSamples(
+    [
+      { ts: 0, price: 100 },
+      { ts: 5_000, price: 101 },
+      { ts: 10_100, price: 99 },
+    ],
+    { thresholdPct: 1, windowSeconds: 10 },
+    10_100,
+  );
+
+  assert.equal(gapped.ready, true);
+  assert.equal(gapped.sampleReady, false);
+  assert.equal(gapped.observationSpanMs, 10_100);
+  assert.equal(gapped.sampleSpanMs, 5_100);
+  assert.equal(formatWindowCoverage(gapped, 10), 'quan sát đủ · mẫu 5/10s');
+});
+
+test('readiness remains correct at realistic epoch timestamps', () => {
+  const now = 1_700_000_000_000;
+  const result = analyzeSamples(
+    [
+      { ts: now - 10_000, price: 100 },
+      { ts: now, price: 101 },
+    ],
+    { thresholdPct: 1, windowSeconds: 10 },
+    now,
+  );
+
+  assert.equal(result.ready, true);
+  assert.equal(result.observationSpanMs, 10_000);
 });
 
 test('short span still ranks when it already has legs', () => {
@@ -394,6 +504,22 @@ test('stale and invalid samples are removed before analysis', () => {
   assert.deepEqual(samples.map((item) => item.price), [100, 101]);
 });
 
+test('pruning keeps the inclusive window and only the bounded clock-skew allowance', () => {
+  const samples = pruneSamples(
+    [
+      { ts: -1, price: 90 },
+      { ts: 0, price: 100 },
+      { ts: 10_000, price: 101 },
+      { ts: 15_000, price: 102 },
+      { ts: 15_001, price: 103 },
+    ],
+    10_000,
+    10,
+  );
+
+  assert.deepEqual(samples.map((sample) => sample.ts), [0, 10_000, 15_000]);
+});
+
 test('reversal count ignores unchanged ticks', () => {
   const result = analyzeSamples(
     [
@@ -457,6 +583,8 @@ test('equal pmLegs prefers ready then symbol name', () => {
 
 test('configuration bounds and small-price formatting are explicit', () => {
   assert.deepEqual(normalizeConfig(0, 1), { thresholdPct: 0, windowSeconds: 1 });
+  assert.throws(() => normalizeConfig(Number.NaN, 10), /0.*100/);
+  assert.throws(() => normalizeConfig(Number.POSITIVE_INFINITY, 10), /0.*100/);
   assert.throws(() => normalizeConfig(-0.1, 10), /0.*100/);
   assert.throws(() => normalizeConfig(0.4, 0), /1.*3600/);
   assert.deepEqual(normalizeConfig(0.4, 3_600), { thresholdPct: 0.4, windowSeconds: 3_600 });
@@ -559,4 +687,54 @@ test('warmup stops without retrying after the scanner generation is cancelled', 
   assert.equal(result.candleCalls.length, 1);
   assert.equal(result.status, 'Đã dừng quét.');
   assert.match(scannerSource, /generation !== state\.generation/);
+});
+
+test('stale close from an old socket does not create a duplicate reconnect', async () => {
+  const result = await runScannerWarmupFixture({
+    symbols: ['LIVE-USDT-SWAP'],
+    windowSeconds: 60,
+    exerciseStaleReconnect: true,
+  });
+
+  assert.equal(result.socketsAfterReconnect, 2);
+  assert.equal(result.statusAfterStaleError, result.statusBeforeStaleError);
+  assert.equal(result.socketsAfterStaleClose, 2);
+});
+
+test('UI keeps ticker observation start after pruning the left edge', async () => {
+  const result = await runScannerWarmupFixture({
+    symbols: ['LIVE-USDT-SWAP'],
+    windowSeconds: 10,
+    disableWarmup: true,
+    exerciseLiveCoverage: true,
+  });
+
+  assert.match(result.coverage, /LIVE-USDT-SWAP/);
+  assert.match(result.coverage, /quan sát đủ · mẫu 9\/10s/);
+});
+
+test('start generation commits symbols only after its guard and ignores stale failures', () => {
+  assert.match(
+    scannerSource,
+    /const symbols = await loadSymbols\(\);\s*if \(!state\.running \|\| generation !== state\.generation\) return;\s*state\.symbols = symbols/s,
+  );
+  assert.match(
+    scannerSource,
+    /catch \(error\) \{\s*if \(!state\.running \|\| generation !== state\.generation\) return;\s*stopScanner\(/s,
+  );
+});
+
+test('scanner guards stale socket errors and storage cleanup failures', () => {
+  assert.match(
+    scannerSource,
+    /socket\.onerror = \(\) => \{\s*if \(!state\.running \|\| generation !== state\.generation \|\| state\.socket !== socket\) return;/s,
+  );
+  assert.match(
+    scannerSource,
+    /socket\.onclose = \(\) => \{\s*if \(state\.socket !== socket\) return;\s*state\.socket = null;\s*state\.samplesBySymbol\.clear\(\);\s*\/\/ A reconnect starts/s,
+  );
+  assert.match(
+    scannerSource,
+    /try \{\s*localStorage\.removeItem\(STORAGE_KEY\);\s*\} catch \(_storageError\)/s,
+  );
 });

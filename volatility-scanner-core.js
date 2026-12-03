@@ -63,8 +63,11 @@
       if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(pivot) || pivot <= 0) {
         continue;
       }
-      const movePct = Math.abs((price / pivot) - 1) * 100;
-      if (movePct + Number.EPSILON >= threshold) {
+      // Compare ratios before converting to percent so decimal boundaries such
+      // as 100 → 100.1 at 0.1% are not lost to the extra *100 rounding.
+      const moveRatio = Math.abs((price / pivot) - 1);
+      const thresholdRatio = threshold / 100;
+      if (moveRatio + Number.EPSILON >= thresholdRatio) {
         pmLegs += 1;
         pivot = price;
       }
@@ -72,7 +75,13 @@
     return pmLegs;
   }
 
-  function analyzeRecentSamples(recent, thresholdPct, windowSeconds = 1) {
+  function analyzeRecentSamples(
+    recent,
+    thresholdPct,
+    windowSeconds = 1,
+    nowMs = null,
+    observationStartTs = null,
+  ) {
     const windowMs = Number(windowSeconds) * 1_000;
     if (!recent.length) {
       return {
@@ -86,6 +95,8 @@
         pmLegs: 0,
         pmRoundTrips: 0,
         sampleSpanMs: 0,
+        observationSpanMs: 0,
+        sampleReady: false,
         firstTs: null,
         lastPrice: null,
         spreadPct: null,
@@ -129,11 +140,27 @@
     const firstTs = recent[0].ts;
     const last = recent[recent.length - 1];
     const sampleSpanMs = Math.max(0, last.ts - firstTs);
-    // first→last gap thiếu ~1 chu kỳ bar (nến 1s × N chỉ span N−1 giây). Cộng 1s để “đủ cửa sổ”.
+    const observedNow = nowMs !== null && nowMs !== undefined && nowMs !== '' && Number.isFinite(Number(nowMs))
+      ? Number(nowMs)
+      : last.ts;
+    const observedFrom = observationStartTs !== null
+      && observationStartTs !== undefined
+      && observationStartTs !== ''
+      && Number.isFinite(Number(observationStartTs))
+      ? Number(observationStartTs)
+      : firstTs;
+    const observationSpanMs = Math.max(0, observedNow - observedFrom);
+    // N nến 1s chỉ span N−1 giây, nên seed candle được phép thiếu đúng một chu kỳ.
+    // Ticker live phải phủ đủ khoảng thời gian thực; không cộng slack cho tick thuần.
+    const seedCandleAllowanceMs = recent.some((sample) => sample.source === 'candle') ? 1_000 : 0;
+    const sampleReady = recent.length >= 2
+      && Number.isFinite(windowMs)
+      && windowMs > 0
+      && sampleSpanMs + seedCandleAllowanceMs + Number.EPSILON >= windowMs;
     const ready = recent.length >= 2
       && Number.isFinite(windowMs)
       && windowMs > 0
-      && sampleSpanMs + 1_000 + Number.EPSILON >= windowMs;
+      && observationSpanMs + seedCandleAllowanceMs + Number.EPSILON >= windowMs;
     const bid = Number(last.bid);
     const ask = Number(last.ask);
     const midpoint = (bid + ask) / 2;
@@ -155,6 +182,8 @@
       pmLegs,
       pmRoundTrips,
       sampleSpanMs,
+      observationSpanMs,
+      sampleReady,
       firstTs,
       lastPrice: last.price,
       spreadPct,
@@ -163,10 +192,33 @@
     };
   }
 
-  function analyzeSamples(samples, rawConfig, nowMs = Date.now()) {
+  function analyzeSamples(
+    samples,
+    rawConfig,
+    nowMs = Date.now(),
+    observationStartTs = null,
+    samplesArePruned = false,
+  ) {
     const config = normalizeConfig(rawConfig?.thresholdPct, rawConfig?.windowSeconds);
-    const recent = pruneSamples(samples, nowMs, config.windowSeconds);
-    return analyzeRecentSamples(recent, config.thresholdPct, config.windowSeconds);
+    const normalized = (Array.isArray(samples) ? samples : [])
+      .map(normalizeSample)
+      .filter(Boolean);
+    const earliestTs = normalized.reduce(
+      (earliest, sample) => Math.min(earliest, sample.ts),
+      Number.POSITIVE_INFINITY,
+    );
+    const recent = samplesArePruned
+      ? normalized.sort((left, right) => left.ts - right.ts)
+      : pruneSamples(normalized, nowMs, config.windowSeconds);
+    return analyzeRecentSamples(
+      recent,
+      config.thresholdPct,
+      config.windowSeconds,
+      nowMs,
+      observationStartTs !== null && observationStartTs !== undefined
+        ? observationStartTs
+        : Number.isFinite(earliestTs) ? earliestTs : null,
+    );
   }
 
   function compareRankedSymbols(left, right) {
@@ -189,15 +241,28 @@
     if (!Number.isFinite(windowMs) || windowMs <= 0 || !Number.isFinite(spanMs) || spanMs < 0) {
       return '—';
     }
-    if (result?.ready) return 'đủ';
     const spanSec = Math.max(0, Math.floor(spanMs / 1_000));
+    if (result?.ready && result?.sampleReady) return 'đủ';
+    if (result?.ready) return `quan sát đủ · mẫu ${spanSec}/${Number(windowSeconds)}s`;
     return `${spanSec}/${Number(windowSeconds)}s`;
   }
 
-  function rankSymbols(samplesBySymbol, rawConfig, nowMs = Date.now()) {
+  function rankSymbols(
+    samplesBySymbol,
+    rawConfig,
+    nowMs = Date.now(),
+    observationStarts = null,
+    samplesArePruned = false,
+  ) {
     const rows = [];
     for (const [symbol, samples] of samplesBySymbol || []) {
-      const result = analyzeSamples(samples, rawConfig, nowMs);
+      const result = analyzeSamples(
+        samples,
+        rawConfig,
+        nowMs,
+        observationStarts?.get?.(symbol),
+        samplesArePruned,
+      );
       if (isRankEligible(result)) {
         rows.push({ symbol, ...result });
       }
@@ -205,13 +270,25 @@
     return rows.sort(compareRankedSymbols);
   }
 
-  function rankRecentSymbols(samplesBySymbol, rawConfig, nowMs = Date.now()) {
+  function rankRecentSymbols(
+    samplesBySymbol,
+    rawConfig,
+    nowMs = Date.now(),
+    observationStarts = null,
+    samplesArePruned = false,
+  ) {
     const config = normalizeConfig(rawConfig?.thresholdPct, rawConfig?.windowSeconds);
     const rows = [];
     let readyCount = 0;
     let trackedCount = 0;
     for (const [symbol, samples] of samplesBySymbol || []) {
-      const result = analyzeSamples(samples, config, nowMs);
+      const result = analyzeSamples(
+        samples,
+        config,
+        nowMs,
+        observationStarts?.get?.(symbol),
+        samplesArePruned,
+      );
       trackedCount += 1;
       if (result.ready) readyCount += 1;
       if (isRankEligible(result)) {
@@ -310,6 +387,7 @@
     analyzeSamples,
     buildTickerSubscription,
     candleCloseToSample,
+    countPmLegs,
     formatScannerPrice,
     formatWindowCoverage,
     isRankEligible,

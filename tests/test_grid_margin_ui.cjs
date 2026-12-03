@@ -3,7 +3,7 @@ const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildViewModel, renderHtml, mount } = require('../grid-margin-ui.js');
+const { buildViewModel, renderHtml, mount, drawEquityCurve } = require('../grid-margin-ui.js');
 
 const payload = {
   symbol: 'BTC-USDT-SWAP',
@@ -96,8 +96,10 @@ test('mount keeps 30-day rationale and guidance while selection changes', () => 
     constructor() {
       this.hidden = false;
       this.dataset = {};
+      this.style = {};
       this.classList = { toggle() {} };
       this.handlers = {};
+      this.attributes = {};
     }
 
     addEventListener(type, handler) {
@@ -108,7 +110,9 @@ test('mount keeps 30-day rationale and guidance while selection changes', () => 
       this.handlers.click?.();
     }
 
-    setAttribute() {}
+    setAttribute(name, value) {
+      this.attributes[name] = value;
+    }
   }
 
   class FakeElement {
@@ -123,6 +127,19 @@ test('mount keeps 30-day rationale and guidance while selection changes', () => 
       this.panel = new FakeNode();
       this.panel.hidden = true;
       this.canvas = new FakeNode();
+      this.toggle = new FakeNode();
+      this.context = {
+        calls: [],
+        setTransform: (...args) => this.context.calls.push(['setTransform', ...args]),
+        clearRect: (...args) => this.context.calls.push(['clearRect', ...args]),
+        fillRect: (...args) => this.context.calls.push(['fillRect', ...args]),
+        fillText: (...args) => this.context.calls.push(['fillText', ...args]),
+        beginPath: () => this.context.calls.push(['beginPath']),
+        moveTo: (...args) => this.context.calls.push(['moveTo', ...args]),
+        lineTo: (...args) => this.context.calls.push(['lineTo', ...args]),
+        stroke: () => this.context.calls.push(['stroke']),
+      };
+      this.canvas.getContext = () => this.context;
     }
 
     set innerHTML(value) {
@@ -140,7 +157,7 @@ test('mount keeps 30-day rationale and guidance while selection changes', () => 
         '[data-grid-okx]': this.okx,
         '[data-grid-panel]': this.panel,
         '[data-grid-canvas]': this.canvas,
-        '[data-grid-toggle]': null,
+        '[data-grid-toggle]': this.toggle,
       }[selector] || null;
     }
   }
@@ -154,6 +171,92 @@ test('mount keeps 30-day rationale and guidance while selection changes', () => 
   element.buttons[2].click();
   assert.match(element.reason.textContent, /30 ngày gần nhất/);
   assert.equal(element.okx.hidden, false);
+});
+
+test('period selection redraws the selected curve when the chart panel is open', () => {
+  class ChartNode {
+    constructor() {
+      this.hidden = true;
+      this.dataset = {};
+      this.style = {};
+      this.handlers = {};
+      this.attributes = {};
+      this.classList = { toggle() {} };
+      this.clientWidth = 640;
+      this.clientHeight = 240;
+      this.width = 640;
+      this.height = 240;
+    }
+
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+    click() { this.handlers.click?.(); }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    getContext() {
+      return {
+        setTransform() {}, clearRect() {}, fillRect() {}, fillText() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+      };
+    }
+  }
+
+  class ChartElement {
+    constructor() {
+      this.buttons = [7, 30, 90].map((days) => {
+        const button = new ChartNode();
+        button.dataset.gridPeriod = String(days);
+        return button;
+      });
+      this.reason = new ChartNode();
+      this.okx = new ChartNode();
+      this.panel = new ChartNode();
+      this.panel.hidden = true;
+      this.canvas = new ChartNode();
+      this.toggle = new ChartNode();
+    }
+
+    set innerHTML(value) { this.html = value; }
+    querySelectorAll(selector) { return selector === '[data-grid-period]' ? this.buttons : []; }
+    querySelector(selector) {
+      return {
+        '[data-grid-reason]': this.reason,
+        '[data-grid-okx]': this.okx,
+        '[data-grid-panel]': this.panel,
+        '[data-grid-canvas]': this.canvas,
+        '[data-grid-toggle]': this.toggle,
+      }[selector] || null;
+    }
+  }
+
+  const element = new ChartElement();
+  const model = mount(element, payload);
+  assert.equal(model.selectedPeriodDays, 30);
+  element.toggle.click();
+  assert.equal(element.panel.hidden, false);
+  assert.equal(element.toggle.attributes['aria-expanded'], 'true');
+  element.buttons[0].click();
+  assert.equal(model.selectedPeriodDays, 7);
+  element.toggle.click();
+  assert.equal(element.panel.hidden, true);
+  assert.equal(element.toggle.attributes['aria-expanded'], 'false');
+});
+
+test('equity chart ignores malformed points and renders a short valid curve', () => {
+  const calls = [];
+  const canvas = {
+    width: 320,
+    height: 120,
+    clientWidth: 320,
+    clientHeight: 120,
+    style: {},
+    getContext: () => ({
+      setTransform() {}, clearRect() {}, fillRect() {}, fillText() {},
+      beginPath() { calls.push('beginPath'); }, moveTo() {}, lineTo() {}, stroke() { calls.push('stroke'); },
+    }),
+  };
+  drawEquityCurve(canvas, [{ ts: 1, return_pct: 0 }, { ts: 'bad', return_pct: 2 }, { ts: 2, return_pct: 1 }]);
+  assert.deepEqual(calls, ['beginPath', 'stroke', 'beginPath', 'stroke']);
+  assert.equal(canvas.style.width, undefined);
+  assert.equal(canvas.style.height, undefined);
 });
 
 test('grid-page copy omits forbidden range and grid-count concepts and clears stale results', () => {

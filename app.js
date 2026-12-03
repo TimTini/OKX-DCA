@@ -52,6 +52,7 @@ const TIMEFRAME_MS = Object.freeze({
   '1w': 604_800_000,
 });
 
+const GRID_SYMBOL_STORAGE_KEY = 'okx-grid-last-symbol-v1';
 const FORM_STORAGE_KEY = 'okx-dca-form-v1';
 const FORM_STORAGE_DEBOUNCE_MS = 400;
 let formSaveTimer = null;
@@ -2887,10 +2888,14 @@ async function bootstrap() {
 
     try {
       await loadInstruments();
+      gridCatalogStatus = 'live';
     } catch (error) {
+      gridCatalogStatus = 'unavailable';
       applyFallbackInstrumentDefaults();
       bootWarnings.push(error.message || String(error));
     }
+
+    initializeGridSymbol();
 
     try {
       restoreFormFromLocalStorage();
@@ -2949,12 +2954,51 @@ function showToolPage(pageId) {
   }
 }
 
-function renderGridSymbolMeta(symbol) {
-  const meta = qs('gridSymbolMeta');
-  if (!meta) return;
-  meta.textContent = symbol
-    ? `Cặp đã chọn: ${symbol}.`
-    : 'Chưa chọn cặp giao dịch.';
+let gridCatalogStatus = 'loading';
+let gridAnalysisBusy = false;
+
+function gridSymbolIsListed(symbol) {
+  return gridCatalogStatus === 'live' && state.filtered.some((item) => item.instId === symbol);
+}
+
+function rememberGridSymbol(symbol) {
+  try {
+    localStorage.setItem(GRID_SYMBOL_STORAGE_KEY, symbol);
+  } catch {
+    // Selection still works when the browser blocks local storage.
+  }
+}
+
+function gridSymbolCanRun(symbol) {
+  if (gridCatalogStatus === 'unavailable') return /^[^\s/]+-USDT-SWAP$/u.test(symbol);
+  return gridSymbolIsListed(symbol);
+}
+
+function updateGridSymbolControl() {
+  const symbol = qs('gridSymbol').value.trim().toUpperCase();
+  qs('gridMarginBtn').disabled = gridAnalysisBusy || !gridSymbolCanRun(symbol);
+  let message = '';
+  if (gridCatalogStatus === 'loading') message = 'Đang tải danh sách cặp từ OKX…';
+  else if (gridCatalogStatus === 'unavailable') message = 'Chưa tải được danh sách OKX. Bạn có thể nhập mã USDT-SWAP để phân tích.';
+  else if (symbol) message = gridSymbolIsListed(symbol) ? `Cặp đã chọn: ${symbol}.` : 'Hãy chọn một mã USDT-SWAP trong danh sách.';
+  qs('gridSymbolMeta').textContent = message;
+}
+
+function initializeGridSymbol() {
+  const input = qs('gridSymbol');
+  if (gridCatalogStatus === 'live' && gridInputRevision === 0 && !input.value) {
+    let saved;
+    try {
+      saved = localStorage.getItem(GRID_SYMBOL_STORAGE_KEY);
+    } catch {
+      // Use the default if preferences cannot be read.
+    }
+    if (gridSymbolIsListed(saved)) input.value = saved;
+    else if (gridSymbolIsListed('BTC-USDT-SWAP')) input.value = 'BTC-USDT-SWAP';
+  } else if (gridInputRevision && gridSymbolIsListed(input.value.trim().toUpperCase())) {
+    rememberGridSymbol(input.value.trim().toUpperCase());
+  }
+  updateGridSymbolControl();
 }
 
 function resetGridMarginResult(message) {
@@ -2971,15 +3015,14 @@ async function runGridMargin() {
   const symbol = input.value.trim().toUpperCase();
   input.value = symbol;
   if (!symbol) throw new Error('Hãy chọn cặp giao dịch.');
-  if (!/^[^\s/]+-USDT-SWAP$/u.test(symbol)) throw new Error('Hãy chọn hợp đồng USDT-SWAP từ danh sách.');
+  if (!gridSymbolCanRun(symbol)) throw new Error('Hãy chọn hợp đồng USDT-SWAP từ danh sách.');
   if (!window.GridMarginUi) throw new Error('Không thể mở phần kết quả. Hãy tải lại trang.');
 
   const revision = gridInputRevision;
-  const button = qs('gridMarginBtn');
-  renderGridSymbolMeta(symbol);
+  gridAnalysisBusy = true;
+  updateGridSymbolControl();
   resetGridMarginResult('Đang lấy dữ liệu thị trường...');
   setStatus('Đang tải nến và so sánh ba kỳ…', 'grid-margin');
-  button.disabled = true;
   try {
     const loaded = await loadMarketBars(symbol, '1h', 90);
     if (revision !== gridInputRevision) return;
@@ -2992,12 +3035,14 @@ async function runGridMargin() {
     const result = qs('gridMarginResult');
     result.classList.remove('empty-state');
     window.GridMarginUi.mount(result, payload);
+    if (gridCatalogStatus === 'unavailable') rememberGridSymbol(symbol);
     const note = loaded.warnings.length ? ' ' + loaded.warnings.join(' ') : '';
     setStatus(`Đã phân tích biên lưới cho ${symbol}.${note}`, 'grid-margin');
   } catch (error) {
     if (revision === gridInputRevision) throw error;
   } finally {
-    button.disabled = false;
+    gridAnalysisBusy = false;
+    updateGridSymbolControl();
   }
 }
 
@@ -3015,7 +3060,9 @@ function bindGridMarginEvents() {
   });
   qs('gridSymbol')?.addEventListener('input', (event) => {
     gridInputRevision += 1;
-    renderGridSymbolMeta(event.target.value.trim().toUpperCase());
+    const symbol = event.target.value.trim().toUpperCase();
+    if (gridSymbolIsListed(symbol)) rememberGridSymbol(symbol);
+    updateGridSymbolControl();
     resetGridMarginResult('Chọn cặp giao dịch rồi bấm Phân tích biên lưới.');
     setStatus('Chọn cặp giao dịch rồi bấm Phân tích biên lưới.', 'grid-margin');
   });
@@ -3023,4 +3070,5 @@ function bindGridMarginEvents() {
 
 showToolPage(currentToolPageId());
 bindGridMarginEvents();
+updateGridSymbolControl();
 bootstrap();

@@ -45,12 +45,12 @@ Khi có nhiều mức ổn định, engine chọn theo thứ tự: tổng kết 
 
 ## Cách dùng trên trang
 
-1. Nhập hoặc chọn mã `*-USDT-SWAP`, rồi bấm **Phân tích biên lưới**.
+1. Sau khi tải danh sách OKX, trang chọn lại cặp hợp lệ gần nhất đã lưu trong trình duyệt này. Lần đầu dùng hoặc khi cặp cũ không còn trong danh sách, trang chọn BTC-USDT-SWAP nếu có. Bạn có thể đổi cặp trước khi bấm **Phân tích biên lưới**.
 2. Chờ kết quả tải xong. Trong lúc request đang chạy, nút bị khóa; nếu đổi cặp, kết quả của request cũ không được dùng cho cặp mới và cần phân tích lại.
 3. Bấm từng thẻ **7 ngày**, **30 ngày** hoặc **90 ngày** để đổi cửa sổ đang xem. Việc chọn thẻ đổi kỳ của bảng đối chiếu và đường vốn; phần “Kết quả kỳ 30 ngày” cùng hướng dẫn nhập trên OKX vẫn dựa trên thẻ 30 ngày mặc định.
 4. Bấm **Xem diễn biến mô phỏng** để mở/đóng biểu đồ. Biểu đồ được vẽ cho thẻ đang chọn; nếu không đủ hai điểm hợp lệ, giao diện báo không đủ dữ liệu thay vì vẽ đường sai.
 
-Nếu mã trống, trang yêu cầu chọn cặp. Nếu mã không hợp lệ, OKX không trả được dữ liệu, hoặc dữ liệu không đạt kiểm tra, trang hiển thị lỗi và xóa kết quả đang hiển thị để tránh đọc nhầm dữ liệu cũ.
+Khi có danh sách OKX, nút phân tích chỉ bật nếu mã đã nhập thuộc danh sách. Xóa mã hoặc nhập dở một mã khác sẽ xóa kết quả đang xem và giữ lại lựa chọn hợp lệ gần nhất cho lần mở sau. Nếu không tải được danh sách, ô để trống và bạn có thể tự nhập mã USDT-SWAP. Nếu yêu cầu nến thất bại, trang hiển thị lỗi.
 
 ## Khi không có biên đạt
 

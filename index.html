@@ -182,13 +182,13 @@
             <div class="section-title">Cặp giao dịch</div>
             <label>
               Chọn cặp OKX
-              <input class="fc-input" id="gridSymbol" type="text" list="symbolOptions" placeholder="BTC-USDT-SWAP">
+              <input class="fc-input" id="gridSymbol" type="text" list="symbolOptions" placeholder="Tìm hoặc chọn cặp…" aria-describedby="gridSymbolMeta">
             </label>
-            <div class="market-meta" id="gridSymbolMeta">Chưa chọn cặp giao dịch.</div>
+            <div class="market-meta" id="gridSymbolMeta">Đang tải danh sách cặp từ OKX…</div>
           </section>
 
           <section class="fc-panel panel-card action-card">
-            <button id="gridMarginBtn" class="primary-action fc-button fc-button-primary" type="button">Phân tích biên lưới</button>
+            <button id="gridMarginBtn" disabled class="primary-action fc-button fc-button-primary" type="button">Phân tích biên lưới</button>
           </section>
         </aside>
 
@@ -272,7 +272,7 @@
   <script src="./vendor/lightweight-charts.standalone.production.js" defer></script>
   <script src="./dca-engine.js?v=4" defer></script>
   <script src="./grid-margin-ui.js?v=4" defer></script>
-  <script src="./app.js?v=3" defer></script>
+  <script src="./app.js?v=5" defer></script>
   <script src="./volatility-scanner-core.js?v=3" defer></script>
   <script src="./volatility-scanner.js?v=3" defer></script>
 </body>
